@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoulForge Studio | Review a job</title>
+<style>
+  * {box-sizing:border-box}
+  body {margin:0; background:#10161b; color:#f4f6f8; font:16px/1.55 system-ui}
+  main {width:min(900px,92%); margin:6vh auto}
+  header {border-bottom:1px solid #35414d; padding-bottom:20px; font-weight:700}
+  span {color:#70e1c3}
+  h1 {font-size:clamp(32px,6vw,54px); margin:48px 0 0; letter-spacing:-.045em}
+  p,small {color:#b5c1ce}
+  input {width:100%; padding:24px; background:#19232d; border:1px dashed #647a8c; border-radius:12px}
+  input::file-selector-button {background:#70e1c3; color:#112821; font-weight:bold; border:0; border-radius:6px; padding:12px 18px; margin-right:16px; cursor:pointer}
+  table {width:100%; border-collapse:collapse}
+  th,td {text-align:left; border-bottom:1px solid #35414d; padding:12px 6px}
+  td,code {font:14px/1.6 monospace; overflow-wrap:anywhere}
+  code {display:block; color:#70e1c3}
+  pre {background:#19232d; padding:24px; border-radius:12px; white-space:pre-wrap; overflow-wrap:anywhere; color:#b6efdd}
+</style>
+<main>
+  <header><span>SoulForge</span> &nbsp; / &nbsp; Studio</header>
+  <h1>Review a job</h1>
+  <p>Open a job, analysis, contract or verification JSON file. Files stay on this device.</p>
+  <input type="file" accept=".json" aria-label="Open job or report">
+  <p role="status">Try the sample in the schemas folder.</p>
+  <pre hidden></pre>
+  <section hidden>
+    <table><thead><tr><th>Line</th><th>Kind</th><th>Name</th></tr></thead><tbody></tbody></table>
+    <p>Source SHA-256</p><code></code>
+  </section>
+</main>
+<script>
+const select = document.querySelector("input");
+const panel = document.querySelector("section");
+const details = document.querySelector("pre");
+function jobInfo(job) {
+  if (!job || job.version !== "1" || job.operation !== "analyze" ||
+      typeof job.id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,47}$/.test(job.id) ||
+      job.input !== "source.py" || job.output !== "analysis.json" ||
+      Object.keys(job).length !== 6 ||
+      JSON.stringify(job.permissions) !== '["read-input","write-report"]') throw Error();
+  return [job.id, job.operation, job.input + " -> " + job.output, job.permissions.join(", ")].join("\n");
+}
+function show(title, lines) {
+  details.textContent = lines.join("\n");
+  details.hidden = false;
+  statusLine.textContent = title;
+}
+const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const statusLine = document.querySelector("[role=status]");
+select.onchange = async () => {
+  const file = select.files[0];
+  if (!file) return;
+  panel.hidden = details.hidden = true;
+  try {
+    if (file.size > 16000000) throw Error("Report exceeds 16 MB.");
+    const data = JSON.parse(await file.text());
+    if (select.files[0] !== file) return;
+    if (data.operation) return show("Job manifest", [jobInfo(data)]);
+    if (digest(data.source_sha256) && digest(data.rust_sha256)) {
+      const hashes = ["", "Source SHA-256", data.source_sha256, "Rust SHA-256", data.rust_sha256];
+      if (data.status === "passed" && digest(data.stdout_sha256) && Array.isArray(data.images)) {
+        return show("Recorded verification result / Passed", [
+          data.images.join(" and "), "Output SHA-256", data.stdout_sha256,
+          "Python container (ms)  " + data.python_container_ms,
+          "Rust build and run container (ms)  " + data.rust_build_and_run_container_ms,
+          "Durations include container setup and are not comparable benchmarks.", ...hashes]);
+      }
+      if (data.version === "1" && typeof data.stdout === "string" && Array.isArray(data.evidence)) {
+        return show("Draft contract / Review before approving", [
+          "Expected stdout", JSON.stringify(data.stdout), "Exit code  " + data.exit_code,
+          "", "Source lines", ...data.evidence.map(row => row.line + "  " + JSON.stringify(row.stdout)), ...hashes]);
+      }
+      throw Error();
+    }
+    const {job, symbols, sha256} = data;
+    jobInfo(job);
+    if (!digest(sha256) || !Array.isArray(symbols)) throw Error();
+    const rows = document.createDocumentFragment();
+    for (const {line,kind,name} of symbols) {
+      if (!Number.isInteger(line) || line < 1 || typeof kind !== "string" || typeof name !== "string") throw Error();
+      const row = document.createElement("tr");
+      for (const value of [line,kind,name]) row.insertCell().textContent = value;
+      rows.append(row);
+    }
+    document.querySelector("tbody").replaceChildren(rows);
+    document.querySelector("code").textContent = sha256;
+    statusLine.textContent = job.id + " / " + symbols.length + " entries";
+    panel.hidden = false;
+  } catch {
+    statusLine.textContent = "Choose a valid SoulForge job or report up to 16 MB.";
+  }
+};
+</script>
+</html>

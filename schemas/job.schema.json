@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "operation", "input", "output", "permissions"],
+  "properties": {
+    "version": {"const": "1"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,47}$"},
+    "operation": {"const": "analyze"},
+    "input": {"const": "source.py"},
+    "output": {"const": "analysis.json"},
+    "permissions": {"const": ["read-input", "write-report"]}
+  }
+}

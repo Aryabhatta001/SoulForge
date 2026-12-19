@@ -1,0 +1,15 @@
+{
+  "evidence": [
+    {
+      "line": 6,
+      "stdout": "Hello, SoulForge!\n"
+    }
+  ],
+  "exit_code": 0,
+  "rust_sha256": "66bbf497585cdb4ea48d4930b337697adb6c3fe13b46939eaebcce29fe0ca960",
+  "source_sha256": "b12ca5f67a29396442be0bc8ff7f01ea51769f09fe50ac7cd8d2a86a833bcebd",
+  "stderr": "",
+  "stdout": "Hello, SoulForge!\n",
+  "target": "linux-utf8",
+  "version": "1"
+}

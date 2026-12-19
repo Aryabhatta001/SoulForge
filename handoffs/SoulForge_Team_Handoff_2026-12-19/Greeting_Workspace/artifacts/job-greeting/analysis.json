@@ -1,0 +1,21 @@
+{
+  "job": {
+    "id": "greeting",
+    "version": "1",
+    "operation": "analyze",
+    "input": "source.py",
+    "output": "analysis.json",
+    "permissions": [
+      "read-input",
+      "write-report"
+    ]
+  },
+  "sha256": "b12ca5f67a29396442be0bc8ff7f01ea51769f09fe50ac7cd8d2a86a833bcebd",
+  "symbols": [
+    {
+      "kind": "FunctionDef",
+      "line": 1,
+      "name": "greet"
+    }
+  ]
+}
