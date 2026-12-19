@@ -1,0 +1,222 @@
+{
+  "version": "2",
+  "job_id": "sample-report-cli",
+  "sha256": "356ec3847cc2c7c07b95c52f5da0a9076ef2b0ab379831398b59dce1ed91f16c",
+  "analyzer_python_version": "3.12.10",
+  "symbols": [
+    {
+      "id": 0,
+      "kind": "Import",
+      "name": "import argparse",
+      "qualified_name": "import argparse",
+      "parent_id": null,
+      "line": 1
+    },
+    {
+      "id": 1,
+      "kind": "Import",
+      "name": "import importlib",
+      "qualified_name": "import importlib",
+      "parent_id": null,
+      "line": 2
+    },
+    {
+      "id": 2,
+      "kind": "Import",
+      "name": "import os",
+      "qualified_name": "import os",
+      "parent_id": null,
+      "line": 3
+    },
+    {
+      "id": 3,
+      "kind": "ImportFrom",
+      "name": "from pathlib import Path",
+      "qualified_name": "from pathlib import Path",
+      "parent_id": null,
+      "line": 4
+    },
+    {
+      "id": 4,
+      "kind": "Import",
+      "name": "import requests",
+      "qualified_name": "import requests",
+      "parent_id": null,
+      "line": 5
+    },
+    {
+      "id": 5,
+      "kind": "ImportFrom",
+      "name": "from . import helpers",
+      "qualified_name": "from . import helpers",
+      "parent_id": null,
+      "line": 6
+    },
+    {
+      "id": 6,
+      "kind": "ClassDef",
+      "name": "ReportWriter",
+      "qualified_name": "ReportWriter",
+      "parent_id": null,
+      "line": 9
+    },
+    {
+      "id": 7,
+      "kind": "FunctionDef",
+      "name": "write",
+      "qualified_name": "ReportWriter.write",
+      "parent_id": 6,
+      "line": 10
+    },
+    {
+      "id": 8,
+      "kind": "FunctionDef",
+      "name": "build_parser",
+      "qualified_name": "build_parser",
+      "parent_id": null,
+      "line": 14
+    },
+    {
+      "id": 9,
+      "kind": "FunctionDef",
+      "name": "main",
+      "qualified_name": "main",
+      "parent_id": null,
+      "line": 22
+    }
+  ],
+  "entry_points": [
+    {
+      "kind": "argparse_parser",
+      "api": "argparse.ArgumentParser",
+      "line": 15
+    },
+    {
+      "kind": "argparse_parse_args",
+      "api": "parse_args",
+      "line": 23
+    },
+    {
+      "kind": "main_guard",
+      "api": "__name__ == \"__main__\"",
+      "line": 30
+    }
+  ],
+  "cli_arguments": [
+    {
+      "flags": [
+        "--input",
+        "-i"
+      ],
+      "type": "str",
+      "default": null,
+      "required": true,
+      "help": "Input file path",
+      "line": 16
+    },
+    {
+      "flags": [
+        "--limit"
+      ],
+      "type": "int",
+      "default": 10,
+      "required": null,
+      "help": "Maximum lines to read",
+      "line": 17
+    },
+    {
+      "flags": [
+        "--plugin"
+      ],
+      "type": null,
+      "default": null,
+      "required": null,
+      "help": null,
+      "line": 18
+    }
+  ],
+  "imports": [
+    {
+      "module": "argparse",
+      "names": [
+        "argparse"
+      ],
+      "classification": "stdlib",
+      "line": 1
+    },
+    {
+      "module": "importlib",
+      "names": [
+        "importlib"
+      ],
+      "classification": "stdlib",
+      "line": 2
+    },
+    {
+      "module": "os",
+      "names": [
+        "os"
+      ],
+      "classification": "stdlib",
+      "line": 3
+    },
+    {
+      "module": "pathlib",
+      "names": [
+        "Path"
+      ],
+      "classification": "stdlib",
+      "line": 4
+    },
+    {
+      "module": "requests",
+      "names": [
+        "requests"
+      ],
+      "classification": "third_party",
+      "line": 5
+    },
+    {
+      "module": ".",
+      "names": [
+        "helpers"
+      ],
+      "classification": "relative",
+      "line": 6
+    }
+  ],
+  "dynamic_imports": [
+    {
+      "api": "importlib.import_module",
+      "target": null,
+      "line": 25
+    }
+  ],
+  "side_effects": [
+    {
+      "category": "file",
+      "api": "Path.write_text",
+      "line": 11
+    },
+    {
+      "category": "environment",
+      "api": "os.environ.get",
+      "line": 18
+    },
+    {
+      "category": "file",
+      "api": "Path.read_text",
+      "line": 26
+    }
+  ],
+  "unknowns": [
+    {
+      "line": 18,
+      "reason": "non-constant default argument for CLI option --plugin (os.environ.get)"
+    },
+    {
+      "line": 25,
+      "reason": "non-constant module argument to importlib.import_module (args.plugin)"
+    }
+  ]
+}
