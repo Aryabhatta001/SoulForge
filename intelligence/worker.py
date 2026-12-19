@@ -87,6 +87,18 @@ def run(args):
     source = read_file(project / job["input"])
     report = {"job": job, **inventory(source)}
     output = artifacts / ("job-" + args.id)
+    if args.action == "inventory":
+        if not output.exists() or not (output / job["output"]).is_file():
+            raise ValueError("run analyze first")
+        directory(output)
+        read_file(output / job["output"], 16000000)
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from inventory import build_inventory, dumps_inventory
+        text = dumps_inventory(build_inventory(source, job["id"]))
+        with (output / "inventory.json").open("x", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
+        print(output / "inventory.json")
+        return
     if args.action != "analyze":
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from pipeline import pipeline
@@ -102,7 +114,7 @@ def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("validate").add_argument("manifest", type=Path)
-    for action in ("import", "analyze", "draft", "verify", "export"):
+    for action in ("import", "analyze", "inventory", "draft", "verify", "export"):
         cmd = commands.add_parser(action)
         cmd.add_argument("id")
         if action == "import":
