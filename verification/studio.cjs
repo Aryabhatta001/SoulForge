@@ -31,6 +31,19 @@ async function test() {
   await load({...hashes, status: "passed", stdout_sha256: "2".repeat(64), images: ["python", "rust"],
     python_container_ms: 100, rust_build_and_run_container_ms: 200});
   assert.match(elements.pre.textContent, /python and rust/);
+  // Real greeting contract. Expected text is typed here on purpose so it
+  // stays independent of the contract file being displayed.
+  const contract = JSON.parse(fs.readFileSync("schemas/contract.json", "utf8"));
+  await load(contract);
+  const shown = elements.pre.textContent.split("\n");
+  assert.equal(elements["[role=status]"].textContent, "Draft contract / Review before approving");
+  const stdout = shown.indexOf("Expected stdout");
+  assert.equal(shown[stdout + 1], '"Hello, SoulForge!\\n"');
+  assert.equal(shown[stdout + 2], "Exit code  0");
+  const evidence = shown.indexOf("Source lines");
+  assert.equal(shown[evidence + 1], '6  "Hello, SoulForge!\\n"');
+  const python = fs.readFileSync("verification/greeting.py", "utf8").split("\n");
+  assert.match(python[5], /^\s+print\(greet\("SoulForge"\)\)$/);
   console.log("Studio job, inventory, invalid input, contract and verification checks passed");
 }
 test().catch(error => { console.error(error); process.exitCode = 1; });
