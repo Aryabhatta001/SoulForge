@@ -139,7 +139,7 @@ The repository belongs to [Aryabhatta001](https://github.com/Aryabhatta001).
 | --- | --- |
 | [Akshay Sharma — @Akshay82480sharma](https://github.com/Akshay82480sharma) | Lead maintainer; Rust core, CLI, shared contracts, integration, and release decisions |
 | [Rudraraj — @Rudrarajsinh-Rana](https://github.com/Rudrarajsinh-Rana) | Python analysis, translation, and Python contract compatibility |
-| Rehan — GitHub handle pending | Studio and end-to-end verification coordination |
+| [Rehan — @Rehan-503](https://github.com/Rehan-503) | Studio and end-to-end verification coordination |
 
 See [MAINTAINERS.md](MAINTAINERS.md) for responsibilities and handovers and
 [CODEOWNERS](.github/CODEOWNERS) for review ownership. The dated `handoffs/`

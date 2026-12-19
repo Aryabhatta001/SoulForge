@@ -1,11 +1,13 @@
 # Project responsibilities and contact details: /MAINTAINERS.md
 * @Akshay82480sharma
 /crates/ @Akshay82480sharma
-/schemas/ @Akshay82480sharma @Rudrarajsinh-Rana
+/schemas/ @Akshay82480sharma @Rudrarajsinh-Rana @Rehan-503
 /intelligence/ @Rudrarajsinh-Rana
+/studio/ @Rehan-503
+/verification/ @Rehan-503
 /verification/test_worker.py @Rudrarajsinh-Rana
 /verification/test_pipeline.py @Rudrarajsinh-Rana
-/verification/fixtures/job-manifests.json @Akshay82480sharma @Rudrarajsinh-Rana
+/verification/fixtures/job-manifests.json @Akshay82480sharma @Rudrarajsinh-Rana @Rehan-503
 /.github/ @Akshay82480sharma
+/.github/workflows/ @Akshay82480sharma @Rehan-503
 /MAINTAINERS.md @Akshay82480sharma
-# Rehan owns Studio and end-to-end verification. Add his handle when available.

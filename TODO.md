@@ -19,10 +19,11 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [x] Akshay: add `validate --kind behavior`, a behavior JSON Schema and a greeting example.
 - [x] Akshay: add shared job cases for Rust/Python compatibility and contract rejection tests.
 - [x] Akshay: record maintainers and code ownership using Rudraraj's current handle, `@Rudrarajsinh-Rana`.
+- [x] Akshay: record Rehan's handle, `@Rehan-503`, and assign Studio, verification and shared review ownership.
 - [x] Akshay: pass formatting, Clippy, Rust, Python and Studio checks, including the live Docker pipeline test.
 - [x] Akshay: review the implementation, README and Day 2 handover before publication.
 - [ ] Handover: Rudraraj reviews the draft job/behavior contracts for Python compatibility.
-- [ ] Handover: Rehan reviews the draft behavior example with Studio; record his GitHub handle when available.
+- [ ] Handover: Rehan (@Rehan-503) reviews the draft behavior example with Studio.
 
 ## Day 3 — Next proposed core work
 

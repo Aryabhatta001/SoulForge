@@ -68,7 +68,8 @@ Local Windows results:
 These are local author checks; GitHub CI and independent consumer review are
 tracked separately from this result.
 
-Rudraraj owns Python compatibility review and Rehan owns Studio review. The
+Rudraraj (@Rudrarajsinh-Rana) owns Python compatibility review and Rehan
+(@Rehan-503) owns Studio review. The
 new schema is a draft for those consumers; no independent approval is recorded.
 The dated handoff ZIP preserves its earlier snapshot and is not regenerated.
 

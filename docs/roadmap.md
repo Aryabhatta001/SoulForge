@@ -8,7 +8,7 @@ These three members own the work listed under their names in each milestone. Aks
 | --- | --- | --- |
 | Akshay (@Akshay82480sharma) | Core, CLI, shared schemas and release decisions | Hand over the Day 2 draft job/behavior contracts for consumer review, then draft project/IR and job-state types. See [daily TODO](../TODO.md). |
 | Rudraraj (@Rudrarajsinh-Rana) | Analysis, Python worker, translation and their regression tests | Add a supported string-function fixture and an unsupported-input case. Check the generated contract and rejection behavior in the pipeline tests. |
-| Rehan (GitHub handle pending) | Studio and Verification, including end-to-end fixtures and CI | Show the greeting contract's expected output in Studio and add a viewer test that compares the display with the fixture. |
+| Rehan (@Rehan-503) | Studio and Verification, including end-to-end fixtures and CI | Show the greeting contract's expected output in Studio and add a viewer test that compares the display with the fixture. |
 
 ## Current status
 
