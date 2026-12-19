@@ -49,6 +49,37 @@ print()
         with self.assertRaisesRegex(ValueError, "encoding"):
             Translator().translate(b'# coding: latin-1\nprint("hello")')
 
+    def test_syntax_warning_escape(self):
+        with self.assertRaisesRegex(ValueError, r"^line 1:.*escape sequence"):
+            Translator().translate(rb'print("\d+")')
+        _, spec = Translator().translate(rb'print(r"\d+")')
+        self.assertEqual(spec["stdout"], r"\d+" + "\n")
+        self.assertEqual(spec["evidence"], [{"line": 1, "stdout": r"\d+" + "\n"}])
+
+    def test_swap_args_fixture(self):
+        source = (ROOT / "verification/fixtures/swap_args.py").read_bytes()
+        _, spec = Translator().translate(source)
+        self.assertEqual(spec["stdout"], "betaalpha\n")
+        self.assertTrue(spec["stdout"].endswith("\n"))
+        self.assertEqual(spec["evidence"], [{"line": 6, "stdout": "betaalpha\n"}])
+
+    def test_keyword_arg_fixture_rejected(self):
+        source = (ROOT / "verification/fixtures/keyword_arg.py").read_bytes()
+        with self.assertRaisesRegex(ValueError, r"^line 6:"):
+            Translator().translate(source)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("projects", "artifacts"):
+                (root / name).mkdir()
+            fixture = str(ROOT / "verification/fixtures/keyword_arg.py")
+            for action, extra in [("import", [fixture]), ("analyze", [])]:
+                with patch.object(sys, "argv", ["worker", action, "kw", *extra, "--workspace", str(root)]):
+                    worker.main()
+            with patch.object(sys, "argv", ["worker", "draft", "kw", "--workspace", str(root)]):
+                with self.assertRaisesRegex(SystemExit, r"^line 6:"):
+                    worker.main()
+            self.assertFalse((root / "artifacts/job-kw/draft").exists())
+
     def test_mismatch(self):
         with patch("pipeline.isolated", side_effect=[(b"a", 1), (b"b", 2)]):
             with self.assertRaisesRegex(ValueError, "differs"):

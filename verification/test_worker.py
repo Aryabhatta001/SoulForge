@@ -70,6 +70,18 @@ class Workflow(unittest.TestCase):
         self.worker("analyze", "demo", "--workspace", self.root, ok=False)
         self.assertFalse(list((self.root / "artifacts").iterdir()))
 
+    def test_syntax_warning_source(self):
+        src = self.root / "warn.py"
+        src.write_text('print("\\d+")\n', encoding="utf-8")
+        args = ["demo", "--workspace", self.root]
+        self.worker("import", "demo", src, "--workspace", self.root)
+        analyzed = self.worker("analyze", *args)
+        self.assertEqual(analyzed.stderr, "")
+        drafted = self.worker("draft", *args, ok=False)
+        self.assertTrue(drafted.stderr.startswith("line 1:"), drafted.stderr)
+        self.assertIn("escape sequence", drafted.stderr)
+        self.assertFalse((self.root / "artifacts/job-demo/draft").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
