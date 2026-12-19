@@ -22,7 +22,7 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [x] Akshay: record Rehan's handle, `@Rehan-503`, and assign Studio, verification and shared review ownership.
 - [x] Akshay: pass formatting, Clippy, Rust, Python and Studio checks, including the live Docker pipeline test.
 - [x] Akshay: review the implementation, README and Day 2 handover before publication.
-- [ ] Handover: Rudraraj reviews the draft job/behavior contracts for Python compatibility.
+- [x] Handover: Rudraraj reviews the draft job/behavior contracts for Python compatibility. (reviewed `worker.py`, `translate.py`, `pipeline.py` against `contracts.rs`; fixed `SyntaxWarning` rejection in `68fb0cc`)
 - [x] Handover: Rehan (@Rehan-503) reviews the draft behavior example with Studio.
 
 ## Day 3 - Project identity and copied inputs
@@ -57,7 +57,7 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [x] Akshay: add Windows/Linux CI checks and the opt-in live native CLI Docker test.
 - [x] Akshay: document commands, storage boundaries and interruption behavior in [the Days 3-7 handover](docs/days-3-7.md).
 - [x] Akshay: pass the full local check (34 Rust and 26 Python tests, live Docker and Studio), then review the implementation and handover for publication.
-- [ ] Handover: Rudraraj reviews Python inventory/worker compatibility for the new native lifecycle.
+- [x] Handover: Rudraraj reviews Python inventory/worker compatibility for the new native lifecycle. (reviewed `days-3-7.md`, `main.rs`, `project.rs`, `store.rs`, `worker.py`; `SyntaxWarning` fixed in `68fb0cc`; noted Windows `py -3.13` pin in `main.rs`)
 - [x] Handover: Rehan reviews the new project/IR/event contracts for Studio integration.
 
 ## Next core work
@@ -73,9 +73,9 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 
 ## Rudraraj next
 
-- [ ] Rudraraj: propose inventory v2 (entry points, CLI arguments, import classes, side effects, unknowns) as `intelligence/proposals/inventory-v2.md` with sample JSON, for Akshay and Rehan to agree.
-- [ ] Rudraraj: add a provider interface with a deterministic fake provider and tests (`intelligence/providers/`, `verification/test_providers.py`).
-- [ ] Rudraraj: implement inventory v2 after the sample is agreed.
+- [x] Rudraraj: propose inventory v2 (entry points, CLI arguments, import classes, side effects, unknowns) as `intelligence/proposals/inventory-v2.md` with sample JSON, for Akshay and Rehan to agree. (commits 11572c6, 9c36f2a: proposal doc and reformatted LF example JSON)
+- [x] Rudraraj: add a provider interface with a deterministic fake provider and tests (`intelligence/providers/`, `verification/test_providers.py`). (commits 5cefc41, 072193e, 65b7106, c1c2059: stdlib-only interface, schema validator, redaction, fake provider, 6 tests)
+- [x] Rudraraj: implement inventory v2 after the sample is agreed. (commits ac167df, 26c7c6d, ae796de: `intelligence/inventory.py`, `worker.py` `inventory` action requiring prior `analyze`, 6 regression tests; `test_cli.py` blocked locally by missing Python 3.13)
 
 The dated `handoffs/` bundle remains a historical snapshot. Develop against the
 repository root and use the current maintainer and TODO files for handover.
