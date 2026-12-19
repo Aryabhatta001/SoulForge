@@ -1,6 +1,6 @@
 # SoulForge daily TODO
 
-Current focus: **Day 2 — Akshay's draft contracts**. Owners and current handles
+Current focus: **Days 3-7 - Akshay's project/IR, events and storage**. Owners and current handles
 are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 [roadmap](docs/roadmap.md); a finished daily task is not a release approval.
 
@@ -25,11 +25,45 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [ ] Handover: Rudraraj reviews the draft job/behavior contracts for Python compatibility.
 - [ ] Handover: Rehan (@Rehan-503) reviews the draft behavior example with Studio.
 
-## Day 3 — Next proposed core work
+## Day 3 - Project identity and copied inputs
 
-- [ ] Akshay: draft project and intermediate-representation types after contract review.
-- [ ] Akshay: define immutable input references and job/artifact relationships.
-- [ ] Akshay: add state transition and persistence acceptance criteria before implementation.
+- [x] Akshay: define project, source snapshot and artifact identity types.
+- [x] Akshay: move import into Rust, preserve exact input bytes and refuse existing jobs.
+- [x] Akshay: check copied source identity before and after worker operations.
+
+## Day 4 - Inventory IR
+
+- [x] Akshay: build typed inventory IR from a matching Python analysis report.
+- [x] Akshay: preserve symbol kinds, stable node IDs and source line references.
+- [x] Akshay: expose the persisted IR through the native `ir` command.
+- [x] Akshay: publish draft project, IR and event schemas with consistent examples.
+
+## Day 5 - State and events
+
+- [x] Akshay: define allowed imported/analyzed/drafted/verified/exported transitions.
+- [x] Akshay: record action starts, successes and failures without advancing failed jobs.
+- [x] Akshay: persist the verified report and expose `status --json` and `events`.
+
+## Day 6 - Local storage
+
+- [x] Akshay: replay append-only event records across separate CLI processes.
+- [x] Akshay: add per-job writer locks, atomic record publication and storage limits.
+- [x] Akshay: reject changed artifacts and malformed or missing committed records.
+- [x] Akshay: track legacy jobs using validated static artifacts without inferring verification.
+
+## Day 7 - Integration and handover
+
+- [x] Akshay: add state, storage, concurrency, corruption and CLI interoperability regressions.
+- [x] Akshay: add Windows/Linux CI checks and the opt-in live native CLI Docker test.
+- [x] Akshay: document commands, storage boundaries and interruption behavior in [the Days 3-7 handover](docs/days-3-7.md).
+- [x] Akshay: pass the full local check (34 Rust and 26 Python tests, live Docker and Studio), then review the implementation and handover for publication.
+- [ ] Handover: Rudraraj reviews Python inventory/worker compatibility for the new native lifecycle.
+- [ ] Handover: Rehan reviews the new project/IR/event contracts for Studio integration.
+
+## Next core work
+
+- [ ] Akshay: address consumer review feedback before dependent integration.
+- [ ] Akshay: plan diagnostics, cancellation and bounded recovery against the milestone gates.
 
 ## Teammate queue
 

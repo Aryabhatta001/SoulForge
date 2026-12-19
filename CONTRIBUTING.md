@@ -21,8 +21,15 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 py -3.13 -I verification/test_worker.py
 py -3.13 -I verification/test_pipeline.py
+cargo build --workspace --locked
+py -3.13 -I verification/test_cli.py
 node verification/studio.cjs
 ```
+
+The native lifecycle suite requires the built CLI. Set `SOULFORGE_CONTAINER_TEST=1`
+to include live Docker verification/export in both Python pipeline and CLI suites.
+For storage changes, include restart, failure, concurrent writer and changed-input
+regressions. See the [Days 3-7 interfaces](docs/days-3-7.md) for journal boundaries.
 
 For interface changes, update the versioned examples and test each consumer.
 For security changes, document the trust boundary and test failure paths.

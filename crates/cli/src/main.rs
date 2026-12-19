@@ -1,6 +1,8 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use soulforge_core::contracts::{BehaviorContract, JobManifest};
+use soulforge_core::{project::JobAction, store::JobStore};
 use std::{
+    io::Write,
     path::PathBuf,
     process::{Command, ExitCode},
 };
@@ -54,6 +56,19 @@ enum Action {
         job: Job,
         source: PathBuf,
     },
+    /// Track an existing Python-worker job without inferring verification
+    Track(Job),
+    /// Inspect persisted state and check source/artifact integrity without Python
+    Status {
+        #[command(flatten)]
+        job: Job,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print the committed job events as JSON without Python
+    Events(Job),
+    /// Print the persisted inventory IR as JSON without Python
+    Ir(Job),
     /// Create a static inventory without executing the input
     Analyze(Job),
     /// Translate supported string programs into a Rust source draft
@@ -64,7 +79,51 @@ enum Action {
     Export(Review),
 }
 
-fn worker(action: Action) -> Result<ExitCode, String> {
+fn worker(action: JobAction, job: Job, approve: bool) -> Result<ExitCode, String> {
+    let store =
+        JobStore::open_or_adopt(&job.workspace, &job.id).map_err(|error| error.to_string())?;
+    let writer = store.writer().map_err(|error| error.to_string())?;
+    writer.start(action).map_err(|error| error.to_string())?;
+    let result = worker_output(action, &job, approve);
+    match result {
+        Ok(output) if output.status.success() => {
+            if let Err(error) = writer.complete(action, &output.stdout) {
+                let detail = format!("worker output was not accepted: {error}");
+                writer.fail(action, &detail).map_err(|record_error| {
+                    format!("{detail}; cannot record failure: {record_error}")
+                })?;
+                return Err(detail);
+            }
+            std::io::stdout()
+                .write_all(&output.stdout)
+                .map_err(|error| error.to_string())?;
+            std::io::stderr()
+                .write_all(&output.stderr)
+                .map_err(|error| error.to_string())?;
+            Ok(ExitCode::SUCCESS)
+        }
+        other => {
+            let detail = match other {
+                Ok(output) => format!(
+                    "worker exited {}: {}",
+                    output.status,
+                    String::from_utf8_lossy(&output.stderr)
+                ),
+                Err(error) => error,
+            };
+            writer
+                .fail(action, &detail)
+                .map_err(|error| format!("{detail}; cannot record failure: {error}"))?;
+            Err(detail)
+        }
+    }
+}
+
+fn worker_output(
+    action: JobAction,
+    job: &Job,
+    approve: bool,
+) -> Result<std::process::Output, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let bundled = exe.with_file_name("intelligence").join("worker.py");
     let script = if bundled.is_file() {
@@ -81,40 +140,21 @@ fn worker(action: Action) -> Result<ExitCode, String> {
     cmd.arg("-3.13");
     #[cfg(not(windows))]
     let mut cmd = Command::new("python3");
-    cmd.arg("-I").arg(script);
-    let export = matches!(action, Action::Export(_));
-    let job = match action {
-        Action::Init { .. } | Action::Validate { .. } => unreachable!(),
-        Action::Import { job, source } => {
-            cmd.arg("import").arg(&job.id).arg(source);
-            job
-        }
-        Action::Analyze(job) => {
-            cmd.arg("analyze").arg(&job.id);
-            job
-        }
-        Action::Draft(job) => {
-            cmd.arg("draft").arg(&job.id);
-            job
-        }
-        Action::Verify(review) | Action::Export(review) => {
-            cmd.arg(if export { "export" } else { "verify" })
-                .arg(&review.job.id);
-            if review.approve {
-                cmd.arg("--approve");
-            }
-            review.job
-        }
-    };
-    cmd.arg("--workspace").arg(job.workspace);
-    let status = cmd
-        .status()
-        .map_err(|e| format!("Cannot launch Python worker: {e}"))?;
-    Ok(if status.success() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
+    cmd.arg("-I").arg("-X").arg("utf8").arg(script);
+    cmd.arg(match action {
+        JobAction::Analyze => "analyze",
+        JobAction::Draft => "draft",
+        JobAction::Verify => "verify",
+        JobAction::Export => "export",
     })
+    .arg(&job.id)
+    .arg("--workspace")
+    .arg(&job.workspace);
+    if approve {
+        cmd.arg("--approve");
+    }
+    cmd.output()
+        .map_err(|e| format!("Cannot launch Python worker: {e}"))
 }
 
 fn main() -> ExitCode {
@@ -126,12 +166,75 @@ fn main() -> ExitCode {
             })
             .map_err(|error| format!("Cannot create workspace at {}: {error}", path.display())),
         Action::Validate { manifest, kind } => validate(&manifest, kind),
-        other => worker(other),
+        Action::Import { job, source } => JobStore::import(&job.workspace, &job.id, &source)
+            .map(|store| {
+                println!("{}", store.manifest_path().display());
+                ExitCode::SUCCESS
+            })
+            .map_err(|error| error.to_string()),
+        Action::Track(job) => JobStore::adopt(&job.workspace, &job.id)
+            .and_then(|store| store.project())
+            .map(|project| {
+                println!("Tracking job {} / {:?}", project.id, project.state);
+                ExitCode::SUCCESS
+            })
+            .map_err(|error| error.to_string()),
+        Action::Status { job, json } => inspect(&job, |store| {
+            let project = store.project().map_err(|error| error.to_string())?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&project).map_err(|error| error.to_string())?
+                );
+            } else {
+                println!(
+                    "Job {} / {:?}\nSource SHA-256 {}\nRevision {}",
+                    project.id, project.state, project.source.sha256, project.revision
+                );
+                if let Some(action) = project.active_action {
+                    println!("Unfinished action: {action:?}");
+                }
+                if let Some(error) = project.last_error {
+                    println!("Last error: {error}");
+                }
+            }
+            Ok(())
+        }),
+        Action::Events(job) => inspect(&job, |store| {
+            let events = store.events().map_err(|error| error.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&events).map_err(|error| error.to_string())?
+            );
+            Ok(())
+        }),
+        Action::Ir(job) => inspect(&job, |store| {
+            let project = store.project().map_err(|error| error.to_string())?;
+            let ir = project.ir.ok_or("job has no IR; run analyze first")?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&ir).map_err(|error| error.to_string())?
+            );
+            Ok(())
+        }),
+        Action::Analyze(job) => worker(JobAction::Analyze, job, false),
+        Action::Draft(job) => worker(JobAction::Draft, job, false),
+        Action::Verify(review) => worker(JobAction::Verify, review.job, review.approve),
+        Action::Export(review) => worker(JobAction::Export, review.job, review.approve),
     };
     result.unwrap_or_else(|message| {
         eprintln!("{message}");
         ExitCode::FAILURE
     })
+}
+
+fn inspect(
+    job: &Job,
+    action: impl FnOnce(JobStore) -> Result<(), String>,
+) -> Result<ExitCode, String> {
+    let store = JobStore::open(&job.workspace, &job.id).map_err(|error| error.to_string())?;
+    action(store)?;
+    Ok(ExitCode::SUCCESS)
 }
 
 fn validate(path: &std::path::Path, kind: ContractKind) -> Result<ExitCode, String> {

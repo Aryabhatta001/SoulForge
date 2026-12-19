@@ -4,14 +4,17 @@ SoulForge is an early Windows development preview that analyzes a Python file,
 translates a supported subset of string programs into Rust, and compares both
 programs in Docker before exporting the Rust source.
 
-**Current focus:** Day 2 draft contracts. Follow the [daily TODO](TODO.md),
-[Day 2 handover](docs/day-2.md), and [milestone roadmap](docs/roadmap.md).
+**Current focus:** Days 3-7 project/IR, events and storage. Follow the
+[daily TODO](TODO.md), [current handover](docs/days-3-7.md),
+[Day 2 contracts](docs/day-2.md), and [milestone roadmap](docs/roadmap.md).
 
 ## What works today
 
 - Import one trusted Python file and produce a static symbol inventory.
 - Generate a Rust draft and a behavior contract for supported string programs.
 - Validate version 1 job and behavior contracts directly in Rust.
+- Persist job state, input/artifact fingerprints, inventory IR and ordered events.
+- Inspect status, IR and event history through native CLI commands.
 - Inspect JSON jobs, analysis, contracts, and verification reports in Studio.
 - Compare Python and Rust output in isolated Linux containers and export a ZIP.
 
@@ -34,8 +37,8 @@ cargo build --workspace --locked
 ```
 
 This is a private repository; cloning requires GitHub access. Run the following
-commands from the repository root. Python is required for import, analysis, and
-drafting; contract validation runs in Rust.
+commands from the repository root. Import, validation and job inspection run in
+Rust. Analysis and drafting require Python; verification and export also use Docker.
 
 ## Run the greeting example
 
@@ -43,7 +46,9 @@ drafting; contract validation runs in Rust.
 .\target\debug\soulforge.exe init
 .\target\debug\soulforge.exe validate schemas/example.json
 .\target\debug\soulforge.exe import demo verification/greeting.py
+.\target\debug\soulforge.exe status demo
 .\target\debug\soulforge.exe analyze demo
+.\target\debug\soulforge.exe ir demo
 .\target\debug\soulforge.exe draft demo
 .\target\debug\soulforge.exe validate workspace/artifacts/job-demo/draft/contract.json --kind behavior
 ```
@@ -61,6 +66,21 @@ Run `init` once per workspace and choose a fresh ID for each import. Existing
 jobs and reports are preserved. For another workspace, use `init PATH` and pass
 `--workspace PATH` to each job command. Its parent directory must already exist.
 Only the default `workspace/` is ignored by Git.
+
+## Inspect saved jobs
+
+```powershell
+.\target\debug\soulforge.exe status demo --json
+.\target\debug\soulforge.exe events demo
+.\target\debug\soulforge.exe ir demo
+```
+
+Status replays the saved events and checks input/artifact integrity. Failures
+retain the last completed state. Records live under
+`workspace/projects/job-demo/.soulforge/events/`; keep that directory with the job.
+Use `track ID` to adopt an older untracked job. Adoption validates static artifacts
+and does not infer verification from an existing archive. See the
+[storage and interruption notes](docs/days-3-7.md#storage-and-state).
 
 ## Verify and export
 
@@ -114,17 +134,19 @@ paths and require both `read-input` and `write-report` permissions.
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+cargo build --workspace --locked
 py -3.13 -I verification/test_worker.py
 py -3.13 -I verification/test_pipeline.py
+py -3.13 -I verification/test_cli.py
 node verification/studio.cjs
 ```
 
-To include the live Docker pipeline test, set the variable before running the
-pipeline suite:
+To include live Docker tests, set the variable before running both suites:
 
 ```powershell
 $env:SOULFORGE_CONTAINER_TEST = "1"
 py -3.13 -I verification/test_pipeline.py
+py -3.13 -I verification/test_cli.py
 ```
 
 [.env.example](.env.example) documents this optional setting. SoulForge does not

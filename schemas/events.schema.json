@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SoulForge committed job events version 1 (draft)",
+  "type": "array",
+  "minItems": 1,
+  "maxItems": 512,
+  "items": {
+    "$ref": "project.schema.json#/$defs/event"
+  }
+}

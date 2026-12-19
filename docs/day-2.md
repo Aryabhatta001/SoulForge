@@ -73,6 +73,7 @@ Rudraraj (@Rudrarajsinh-Rana) owns Python compatibility review and Rehan
 new schema is a draft for those consumers; no independent approval is recorded.
 The dated handoff ZIP preserves its earlier snapshot and is not regenerated.
 
-Remaining work includes persistent job state, wider behavior support, repair,
-profiling, repository licensing and the milestone release decision. See
+Persistent job state and inventory IR are implemented in the
+[Days 3-7 handover](days-3-7.md). Wider behavior support, repair, profiling,
+repository licensing and the milestone release decision remain open. See
 [TODO.md](../TODO.md) for the daily queue.

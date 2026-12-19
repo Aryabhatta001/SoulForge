@@ -7,6 +7,7 @@
 /verification/ @Rehan-503
 /verification/test_worker.py @Rudrarajsinh-Rana
 /verification/test_pipeline.py @Rudrarajsinh-Rana
+/verification/test_cli.py @Akshay82480sharma @Rudrarajsinh-Rana @Rehan-503
 /verification/fixtures/job-manifests.json @Akshay82480sharma @Rudrarajsinh-Rana @Rehan-503
 /.github/ @Akshay82480sharma
 /.github/workflows/ @Akshay82480sharma @Rehan-503

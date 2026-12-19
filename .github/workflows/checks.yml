@@ -14,8 +14,10 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - run: cargo build --workspace --locked
       - run: python -I verification/test_worker.py
       - run: python -I verification/test_pipeline.py
+      - run: python -I verification/test_cli.py
       - run: node verification/studio.cjs
   isolated:
     runs-on: ubuntu-latest
@@ -24,8 +26,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - run: rustup component add clippy rustfmt
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo build --workspace --locked
+      - run: python -I verification/test_worker.py
       - run: docker pull python:3.13-slim
       - run: docker pull rust:1.90-slim
       - run: python -I verification/test_pipeline.py
         env:
           SOULFORGE_CONTAINER_TEST: '1'
+      - run: python -I verification/test_cli.py
+        env:
+          SOULFORGE_CONTAINER_TEST: '1'
+      - run: node verification/studio.cjs

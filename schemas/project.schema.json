@@ -1,0 +1,468 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SoulForge project status version 1 (draft)",
+  "$ref": "#/$defs/project",
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256",
+        "bytes",
+        "lines"
+      ],
+      "properties": {
+        "path": {
+          "const": "source.py"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "maxLength": 64
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048577
+        }
+      }
+    },
+    "symbol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "line"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "kind": {
+          "enum": [
+            "FunctionDef",
+            "AsyncFunctionDef",
+            "ClassDef",
+            "Import",
+            "ImportFrom"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        }
+      }
+    },
+    "ir": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "job_id",
+        "language",
+        "source",
+        "symbols"
+      ],
+      "properties": {
+        "version": {
+          "const": "1"
+        },
+        "job_id": {
+          "$ref": "job.schema.json#/properties/id"
+        },
+        "language": {
+          "const": "python"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "symbols": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/symbol"
+          }
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "sha256",
+        "bytes"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "analysis",
+            "rust",
+            "cargo",
+            "contract",
+            "archive"
+          ]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "maxLength": 64
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16000000
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "images",
+        "stdout_sha256",
+        "source_sha256",
+        "rust_sha256",
+        "python_container_ms",
+        "rust_build_and_run_container_ms"
+      ],
+      "properties": {
+        "status": {
+          "const": "passed"
+        },
+        "images": {
+          "const": [
+            "python:3.13-slim",
+            "rust:1.90-slim"
+          ]
+        },
+        "stdout_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "maxLength": 64
+        },
+        "source_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "maxLength": 64
+        },
+        "rust_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "maxLength": 64
+        },
+        "python_container_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rust_build_and_run_container_ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "event_data": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "source"
+          ],
+          "properties": {
+            "type": {
+              "const": "imported"
+            },
+            "source": {
+              "$ref": "#/$defs/source"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "source",
+            "state",
+            "artifacts",
+            "ir"
+          ],
+          "properties": {
+            "type": {
+              "const": "adopted"
+            },
+            "source": {
+              "$ref": "#/$defs/source"
+            },
+            "state": {
+              "enum": [
+                "imported",
+                "analyzed",
+                "drafted"
+              ]
+            },
+            "artifacts": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "$ref": "#/$defs/artifact"
+              }
+            },
+            "ir": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ir"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "action"
+          ],
+          "properties": {
+            "type": {
+              "const": "started"
+            },
+            "action": {
+              "enum": [
+                "analyze",
+                "draft",
+                "verify",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "action",
+            "artifacts",
+            "ir",
+            "verification"
+          ],
+          "properties": {
+            "type": {
+              "const": "succeeded"
+            },
+            "action": {
+              "enum": [
+                "analyze",
+                "draft",
+                "verify",
+                "export"
+              ]
+            },
+            "artifacts": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "$ref": "#/$defs/artifact"
+              }
+            },
+            "ir": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ir"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "verification": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/verification"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "action",
+            "message"
+          ],
+          "properties": {
+            "type": {
+              "const": "failed"
+            },
+            "action": {
+              "enum": [
+                "analyze",
+                "draft",
+                "verify",
+                "export"
+              ]
+            },
+            "message": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          }
+        }
+      ]
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "sequence",
+        "timestamp_ms",
+        "job_id",
+        "event"
+      ],
+      "properties": {
+        "version": {
+          "const": "1"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        },
+        "timestamp_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "job_id": {
+          "$ref": "job.schema.json#/properties/id"
+        },
+        "event": {
+          "$ref": "#/$defs/event_data"
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "id",
+        "source",
+        "state",
+        "active_action",
+        "revision",
+        "last_error",
+        "artifacts",
+        "ir",
+        "verification"
+      ],
+      "properties": {
+        "version": {
+          "const": "1"
+        },
+        "id": {
+          "$ref": "job.schema.json#/properties/id"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "state": {
+          "enum": [
+            "imported",
+            "analyzed",
+            "drafted",
+            "verified",
+            "exported"
+          ]
+        },
+        "active_action": {
+          "anyOf": [
+            {
+              "enum": [
+                "analyze",
+                "draft",
+                "verify",
+                "export"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        },
+        "last_error": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2048
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "artifacts": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/artifact"
+          }
+        },
+        "ir": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ir"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verification": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/verification"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "$comment": "The native replay validator additionally checks event ordering, state transitions, source/IR identity, artifact sets and output digests. Records do not authenticate an author or prove human approval."
+}

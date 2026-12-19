@@ -6,7 +6,7 @@ These three members own the work listed under their names in each milestone. Aks
 
 | Developer | Roadmap work | Next deliverable |
 | --- | --- | --- |
-| Akshay (@Akshay82480sharma) | Core, CLI, shared schemas and release decisions | Hand over the Day 2 draft job/behavior contracts for consumer review, then draft project/IR and job-state types. See [daily TODO](../TODO.md). |
+| Akshay (@Akshay82480sharma) | Core, CLI, shared schemas and release decisions | Hand over the Days 3-7 project/IR, state/event storage and lifecycle checks for consumer review. See [daily TODO](../TODO.md). |
 | Rudraraj (@Rudrarajsinh-Rana) | Analysis, Python worker, translation and their regression tests | Add a supported string-function fixture and an unsupported-input case. Check the generated contract and rejection behavior in the pipeline tests. |
 | Rehan (@Rehan-503) | Studio and Verification, including end-to-end fixtures and CI | Show the greeting contract's expected output in Studio and add a viewer test that compares the display with the fixture. |
 
@@ -18,6 +18,11 @@ passed live Docker comparison and ZIP export locally. Day 2 adds typed Rust
 job/behavior validation and a draft behavior schema; consumer review is pending.
 Desktop packaging, repair, profiling and later milestones remain open. See
 the [local workflow](../README.md) and [Day 2 handover](day-2.md).
+
+Days 3-7 add native import, source/artifact integrity checks, inventory IR,
+persisted job events, status inspection and legacy tracking. These are draft
+core interfaces for consumer review, not a completed milestone. See the
+[Days 3-7 handover](days-3-7.md) for scope and storage limitations.
 
 Before advancing, record the test results, fixture permissions, known gaps
 and release decision. Keep expected results separate from generated code.

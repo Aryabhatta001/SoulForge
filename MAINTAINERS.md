@@ -5,7 +5,7 @@ The maintainers below own the project responsibilities listed here.
 
 | Maintainer | GitHub | Responsibilities | Owned paths |
 | --- | --- | --- | --- |
-| Akshay Sharma | [@Akshay82480sharma](https://github.com/Akshay82480sharma) | Lead maintainer, Rust core and CLI, shared contracts, integration and release decisions | `crates/`, `schemas/`, `.github/`, project documentation and otherwise unassigned files |
+| Akshay Sharma | [@Akshay82480sharma](https://github.com/Akshay82480sharma) | Lead maintainer, Rust core and CLI, project/IR, state/event storage, shared contracts, integration and release decisions | `crates/`, `schemas/`, `.github/`, project documentation and otherwise unassigned files |
 | Rudraraj | [@Rudrarajsinh-Rana](https://github.com/Rudrarajsinh-Rana) | Python analysis and translation maintainer, shared contract compatibility | `intelligence/`, `verification/test_worker.py`, `verification/test_pipeline.py`; shared review of `schemas/` and job contract fixtures |
 | Rehan | [@Rehan-503](https://github.com/Rehan-503) | Studio maintainer and end-to-end verification coordinator | `studio/`, `verification/` except the Python tests owned by Rudraraj; shared schemas, job contract fixtures and CI workflow review |
 
