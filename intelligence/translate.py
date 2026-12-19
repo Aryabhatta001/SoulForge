@@ -1,6 +1,7 @@
 """Translate a bounded subset of Python string programs without executing Python."""
 import ast
 import re
+import warnings
 from hashlib import sha256
 
 
@@ -84,7 +85,14 @@ class Translator:
         for line in text.split("\n", 2)[:2]:
             if re.match(r"^[ \t\f]*#.*?coding[:=]", line):
                 raise ValueError("remove encoding declarations and save as UTF-8")
-        tree = ast.parse(text)
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                tree = ast.parse(text)
+        except (SyntaxError, SyntaxWarning) as error:
+            line = getattr(error, "lineno", None) or 1
+            detail = getattr(error, "msg", None) or str(error)
+            raise ValueError(f"line {line}: {detail}") from error
         functions, main, evidence = [], [], []
         guard = ast.dump(ast.parse('__name__ == "__main__"', mode="eval").body)
         for statement in tree.body:

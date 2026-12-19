@@ -4,6 +4,7 @@ import ast
 import json
 import re
 import sys
+import warnings
 from hashlib import sha256
 from pathlib import Path
 
@@ -44,7 +45,9 @@ def load(path):
 
 
 def inventory(data):
-    tree = ast.parse(data.decode("utf-8-sig"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        tree = ast.parse(data.decode("utf-8-sig"))
     kinds = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Import, ast.ImportFrom)
     return {"sha256": sha256(data).hexdigest(),
             "symbols": [{"kind": type(n).__name__, "line": n.lineno,
