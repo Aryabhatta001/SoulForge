@@ -67,9 +67,15 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 
 ## Teammate queue
 
-- [ ] Rudraraj: add a supported string-function fixture and an unsupported-input case, with pipeline tests.
+- [x] Rudraraj: add a supported string-function fixture and an unsupported-input case, with pipeline tests. (commit 68fb0cc: swap_args and keyword_arg fixtures, SyntaxWarning rejection, tests in test_pipeline.py and test_worker.py)
 - [x] Rehan: check the expected greeting output in Studio and add a fixture-based viewer check (`verification/studio.cjs`, reads `schemas/contract.json`; pending review).
 - [ ] Akshay: select a repository license and record the release decision after independent review.
+
+## Rudraraj next
+
+- [ ] Rudraraj: propose inventory v2 (entry points, CLI arguments, import classes, side effects, unknowns) as `intelligence/proposals/inventory-v2.md` with sample JSON, for Akshay and Rehan to agree.
+- [ ] Rudraraj: add a provider interface with a deterministic fake provider and tests (`intelligence/providers/`, `verification/test_providers.py`).
+- [ ] Rudraraj: implement inventory v2 after the sample is agreed.
 
 The dated `handoffs/` bundle remains a historical snapshot. Develop against the
 repository root and use the current maintainer and TODO files for handover.
