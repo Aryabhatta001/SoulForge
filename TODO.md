@@ -23,7 +23,7 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [x] Akshay: pass formatting, Clippy, Rust, Python and Studio checks, including the live Docker pipeline test.
 - [x] Akshay: review the implementation, README and Day 2 handover before publication.
 - [ ] Handover: Rudraraj reviews the draft job/behavior contracts for Python compatibility.
-- [ ] Handover: Rehan (@Rehan-503) reviews the draft behavior example with Studio.
+- [x] Handover: Rehan (@Rehan-503) reviews the draft behavior example with Studio.
 
 ## Day 3 - Project identity and copied inputs
 
@@ -58,7 +58,7 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [x] Akshay: document commands, storage boundaries and interruption behavior in [the Days 3-7 handover](docs/days-3-7.md).
 - [x] Akshay: pass the full local check (34 Rust and 26 Python tests, live Docker and Studio), then review the implementation and handover for publication.
 - [ ] Handover: Rudraraj reviews Python inventory/worker compatibility for the new native lifecycle.
-- [ ] Handover: Rehan reviews the new project/IR/event contracts for Studio integration.
+- [x] Handover: Rehan reviews the new project/IR/event contracts for Studio integration.
 
 ## Next core work
 
@@ -68,7 +68,7 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 ## Teammate queue
 
 - [ ] Rudraraj: add a supported string-function fixture and an unsupported-input case, with pipeline tests.
-- [ ] Rehan: check the expected greeting output in Studio and add a fixture-based viewer check.
+- [x] Rehan: check the expected greeting output in Studio and add a fixture-based viewer check (`verification/studio.cjs`, reads `schemas/contract.json`; pending review).
 - [ ] Akshay: select a repository license and record the release decision after independent review.
 
 The dated `handoffs/` bundle remains a historical snapshot. Develop against the
