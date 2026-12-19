@@ -13,7 +13,8 @@ Verification passes source to disposable Linux containers over stdin.
 The runner requests no network, no host mounts, a read-only root, a temporary
 build directory, a non-root user, resource limits and a 45-second timeout per
 container. It uses local image tags. Review those images before use.
-The Docker path still needs live integration testing. Avoid sensitive hosts.
+The greeting fixture has passed a live Docker export regression; other inputs
+and failure paths still need broader integration coverage. Avoid sensitive hosts.
 Never run imported or generated programs directly on the host.
 
 Studio displays supplied report contents. It does not authenticate them.

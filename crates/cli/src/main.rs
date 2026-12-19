@@ -1,4 +1,5 @@
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use soulforge_core::contracts::{BehaviorContract, JobManifest};
 use std::{
     path::PathBuf,
     process::{Command, ExitCode},
@@ -28,6 +29,12 @@ struct Review {
     approve: bool,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum ContractKind {
+    Job,
+    Behavior,
+}
+
 #[derive(Subcommand)]
 enum Action {
     /// Create a new workspace under an existing parent directory
@@ -35,8 +42,12 @@ enum Action {
         #[arg(default_value = "workspace")]
         path: PathBuf,
     },
-    /// Check a version 1 job manifest
-    Validate { manifest: PathBuf },
+    /// Check a version 1 job manifest or behavior contract without Python
+    Validate {
+        manifest: PathBuf,
+        #[arg(long, value_enum, default_value = "job")]
+        kind: ContractKind,
+    },
     /// Copy a Python source file into a new job
     Import {
         #[command(flatten)]
@@ -73,22 +84,18 @@ fn worker(action: Action) -> Result<ExitCode, String> {
     cmd.arg("-I").arg(script);
     let export = matches!(action, Action::Export(_));
     let job = match action {
-        Action::Init { .. } => unreachable!(),
-        Action::Validate { manifest } => {
-            cmd.arg("validate").arg(manifest);
-            None
-        }
+        Action::Init { .. } | Action::Validate { .. } => unreachable!(),
         Action::Import { job, source } => {
             cmd.arg("import").arg(&job.id).arg(source);
-            Some(job)
+            job
         }
         Action::Analyze(job) => {
             cmd.arg("analyze").arg(&job.id);
-            Some(job)
+            job
         }
         Action::Draft(job) => {
             cmd.arg("draft").arg(&job.id);
-            Some(job)
+            job
         }
         Action::Verify(review) | Action::Export(review) => {
             cmd.arg(if export { "export" } else { "verify" })
@@ -96,12 +103,10 @@ fn worker(action: Action) -> Result<ExitCode, String> {
             if review.approve {
                 cmd.arg("--approve");
             }
-            Some(review.job)
+            review.job
         }
     };
-    if let Some(job) = job {
-        cmd.arg("--workspace").arg(job.workspace);
-    }
+    cmd.arg("--workspace").arg(job.workspace);
     let status = cmd
         .status()
         .map_err(|e| format!("Cannot launch Python worker: {e}"))?;
@@ -120,10 +125,28 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             })
             .map_err(|error| format!("Cannot create workspace at {}: {error}", path.display())),
+        Action::Validate { manifest, kind } => validate(&manifest, kind),
         other => worker(other),
     };
     result.unwrap_or_else(|message| {
         eprintln!("{message}");
         ExitCode::FAILURE
     })
+}
+
+fn validate(path: &std::path::Path, kind: ContractKind) -> Result<ExitCode, String> {
+    match kind {
+        ContractKind::Job => {
+            let job = JobManifest::read(path).map_err(|error| error.to_string())?;
+            println!("Valid job {}", job.id());
+        }
+        ContractKind::Behavior => {
+            let contract = BehaviorContract::read(path).map_err(|error| error.to_string())?;
+            println!(
+                "Valid behavior contract / {} evidence entries",
+                contract.evidence().len()
+            );
+        }
+    }
+    Ok(ExitCode::SUCCESS)
 }

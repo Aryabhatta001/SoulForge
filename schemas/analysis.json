@@ -10,7 +10,7 @@
       "write-report"
     ]
   },
-  "sha256": "b12ca5f67a29396442be0bc8ff7f01ea51769f09fe50ac7cd8d2a86a833bcebd",
+  "sha256": "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5",
   "symbols": [
     {
       "kind": "FunctionDef",

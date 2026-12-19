@@ -24,6 +24,10 @@ class Translation(unittest.TestCase):
         self.assertIn(b"fn function0", rust)
         self.assertEqual(spec["rust_sha256"], sha256(rust).hexdigest())
 
+    def test_shared_behavior_contract(self):
+        _, spec = Translator().translate((ROOT / "verification/greeting.py").read_bytes())
+        self.assertEqual(spec, json.loads((ROOT / "schemas/contract.json").read_text()))
+
     def test_strings(self):
         program = r'''def surround(a, b):
     return "[" + a + b + "]"

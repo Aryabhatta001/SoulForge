@@ -1,5 +1,11 @@
+# Project responsibilities and contact details: /MAINTAINERS.md
 * @Akshay82480sharma
-/intelligence/ @ru-2008
-/verification/test_worker.py @ru-2008
-/verification/test_pipeline.py @ru-2008
+/crates/ @Akshay82480sharma
+/schemas/ @Akshay82480sharma @Rudrarajsinh-Rana
+/intelligence/ @Rudrarajsinh-Rana
+/verification/test_worker.py @Rudrarajsinh-Rana
+/verification/test_pipeline.py @Rudrarajsinh-Rana
+/verification/fixtures/job-manifests.json @Akshay82480sharma @Rudrarajsinh-Rana
+/.github/ @Akshay82480sharma
+/MAINTAINERS.md @Akshay82480sharma
 # Rehan owns Studio and end-to-end verification. Add his handle when available.

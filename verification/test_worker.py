@@ -35,6 +35,20 @@ class Workflow(unittest.TestCase):
             path.write_text(json.dumps(job))
             self.worker("validate", path, ok=False)
 
+    def test_shared_job_contract_cases(self):
+        cases = json.loads((ROOT / "verification/fixtures/job-manifests.json").read_text())
+        path = self.root / "job-cases.json"
+        for case in cases:
+            with self.subTest(name=case["name"]):
+                path.write_text(json.dumps(case["manifest"]), encoding="utf-8")
+                self.worker("validate", path, ok=case["accepted"])
+
+    def test_duplicate_job_fields(self):
+        path = self.root / "duplicate-job.json"
+        manifest = (ROOT / "schemas/example.json").read_text()
+        path.write_text(manifest.replace('{', '{"id":"other",', 1))
+        self.assertIn("duplicate", self.worker("validate", path, ok=False).stderr)
+
     def test_analysis(self):
         src = self.root / "file.py"
         src.write_text("raise Exception()\ndef example(): pass")

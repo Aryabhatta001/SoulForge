@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SoulForge behavior contract version 1 (draft)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "target", "stdout", "stderr", "exit_code", "evidence", "source_sha256", "rust_sha256"],
+  "properties": {
+    "version": {"const": "1"},
+    "target": {"const": "linux-utf8"},
+    "stdout": {"type": "string"},
+    "stderr": {"const": ""},
+    "exit_code": {"type": "integer", "const": 0},
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["line", "stdout"],
+        "properties": {
+          "line": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+          "stdout": {"type": "string"}
+        }
+      }
+    },
+    "source_sha256": {"$ref": "#/$defs/sha256"},
+    "rust_sha256": {"$ref": "#/$defs/sha256"}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$", "maxLength": 64}
+  },
+  "$comment": "Concatenated evidence stdout must equal stdout; this semantic check is enforced by the Rust validator. Hash formatting does not authenticate source or prove verification or approval."
+}

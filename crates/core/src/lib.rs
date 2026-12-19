@@ -1,6 +1,8 @@
 //! Filesystem operations shared by SoulForge clients.
 use std::{fs, io, path::Path};
 
+pub mod contracts;
+
 /// Reserve a new local workspace. Never adopt or modify an existing directory.
 pub fn init_workspace(root: &Path) -> io::Result<()> {
     fs::create_dir(root)?;

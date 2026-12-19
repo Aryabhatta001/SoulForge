@@ -1,78 +1,152 @@
 # SoulForge
 
-Akshay (@Akshay82480sharma) develops the Rust core and CLI, Rudraraj (@ru-2008)
-develops the Python analysis and translation pipeline, and Rehan develops Studio
-and coordinates verification. See the [team assignments and roadmap](docs/roadmap.md).
+SoulForge is an early Windows development preview that analyzes a Python file,
+translates a supported subset of string programs into Rust, and compares both
+programs in Docker before exporting the Rust source.
 
-This Windows preview inventories Python files and translates a small subset
-of Python string programs to Rust. Studio is a local browser viewer.
-The Docker verifier and ZIP exporter are experimental. The full desktop
-application, broader language support and automatic repairs remain planned.
+**Current focus:** Day 2 draft contracts. Follow the [daily TODO](TODO.md),
+[Day 2 handover](docs/day-2.md), and [milestone roadmap](docs/roadmap.md).
 
-## Try the Windows preview
+## What works today
 
-Extract the entire ZIP into a trusted folder. Keep the executable beside
-intelligence and schemas. Install Python 3.13 with the Windows py launcher.
-From PowerShell in the extracted folder, run the following commands.
+- Import one trusted Python file and produce a static symbol inventory.
+- Generate a Rust draft and a behavior contract for supported string programs.
+- Validate version 1 job and behavior contracts directly in Rust.
+- Inspect JSON jobs, analysis, contracts, and verification reports in Studio.
+- Compare Python and Rust output in isolated Linux containers and export a ZIP.
+
+The greeting fixture has passed live Docker verification and export locally.
+The verifier remains experimental. Desktop packaging, automatic repair,
+profiling, and broader language support are planned.
+
+## Build on Windows
+
+Install stable Rust, MSVC Build Tools with the Windows SDK, and Python 3.13
+with the Windows `py` launcher. Docker Desktop running Linux containers is
+required for verification and export. Node.js is used for the Studio checks.
+
+From PowerShell:
 
 ```powershell
-.\soulforge.exe init
-.\soulforge.exe validate schemas/example.json
-.\soulforge.exe import demo verification/greeting.py
-.\soulforge.exe analyze demo
-.\soulforge.exe draft demo
+git clone https://github.com/Aryabhatta001/SoulForge.git
+Set-Location SoulForge
+cargo build --workspace --locked
 ```
 
-For development, build from the project root with stable Rust, MSVC Build
-Tools and the Windows SDK using `cargo build --workspace --locked`.
-Replace `.\soulforge.exe` with `.\target\debug\soulforge.exe` in each example.
+This is a private repository; cloning requires GitHub access. Run the following
+commands from the repository root. Python is required for import, analysis, and
+drafting; contract validation runs in Rust.
 
-Open [Studio](studio/index.html) in a browser. Select analysis.json or
-draft/contract.json under workspace/artifacts/job-demo. The sample prints
-`Hello, SoulForge!` followed by a newline. Inspect draft/src/main.rs and
-compare the expected output with the source before approving a run.
+## Run the greeting example
 
-Run init once per workspace. Its parent must exist. For another location,
-pass the new directory after init and use --workspace with each job command.
-Use a fresh ID for each import. Existing jobs and reports are preserved.
-Only the default workspace is ignored by Git.
+```powershell
+.\target\debug\soulforge.exe init
+.\target\debug\soulforge.exe validate schemas/example.json
+.\target\debug\soulforge.exe import demo verification/greeting.py
+.\target\debug\soulforge.exe analyze demo
+.\target\debug\soulforge.exe draft demo
+.\target\debug\soulforge.exe validate workspace/artifacts/job-demo/draft/contract.json --kind behavior
+```
+
+Expected stdout is `Hello, SoulForge!` followed by a newline, with empty stderr
+and exit code zero. Review the imported source, generated
+`workspace/artifacts/job-demo/draft/src/main.rs`, and the behavior contract
+before approving execution.
+
+Open [Studio](studio/index.html) in a browser and select `analysis.json` or
+`draft/contract.json` under `workspace/artifacts/job-demo`. Studio is a local
+report viewer; it does not run or approve jobs.
+
+Run `init` once per workspace and choose a fresh ID for each import. Existing
+jobs and reports are preserved. For another workspace, use `init PATH` and pass
+`--workspace PATH` to each job command. Its parent directory must already exist.
+Only the default `workspace/` is ignored by Git.
 
 ## Verify and export
 
-These commands require a trusted Docker engine running Linux containers
-and the two images below. Pulling the images requires network access.
-Only approve a job after reviewing its source, contract and Rust draft.
+With a trusted Docker engine running Linux containers, download the required
+images once. Only pass `--approve` after reviewing the source, contract, and draft.
 
 ```powershell
 docker pull python:3.13-slim
 docker pull rust:1.90-slim
-.\soulforge.exe verify demo --approve
-.\soulforge.exe export demo --approve
+.\target\debug\soulforge.exe verify demo --approve
+.\target\debug\soulforge.exe export demo --approve
 ```
 
-Verify compares the original output with the contract, compiles the Rust
-source in a separate container and checks the output byte for byte.
-Both runs must exit successfully with empty stderr. Export repeats the
-checks and writes workspace/artifacts/job-demo/verified.zip with Cargo
-source, reports and SHA-256 checksums. This bundle contains no executable.
-A failed comparison or missing Docker installation prevents export.
-The recorded times include container startup and Rust compilation.
+Verification checks the Python output against the reviewed contract, compiles
+Rust in a separate container, and compares stdout byte for byte. Both programs
+must exit successfully with empty stderr. Export repeats verification and writes:
 
-## Supported inputs
+```text
+workspace/artifacts/job-demo/verified.zip
+```
 
-Analysis accepts a single UTF-8 Python file up to 1 MiB. Translation accepts
-up to 16 KiB without encoding declarations. It supports strings, concatenation,
-simple f-strings, positional string functions with one return, print and the
-standard main guard. Define functions before printing. Imports, file access,
-interactive input, loops and arithmetic are outside the translation subset.
+The archive contains the Rust Cargo project, contract, analysis, verification
+report, and SHA-256 checksums. It contains no executable. A failed comparison
+prevents export. Recorded durations include container startup and compilation;
+they are not performance benchmarks.
 
-[Job version 1](schemas/job.schema.json) uses lowercase letters, digits, hyphens
-and underscores in IDs up to 48 characters, starting with a letter or digit.
-The worker reads source.py under projects/job-ID and writes analysis.json
-under artifacts/job-ID. It requires both permissions and rejects extra fields.
-[The invalid example](schemas/invalid.json) attempts to leave the project directory.
-The greeting fixture was written for this project without external source.
-Akshay has yet to select a repository license.
+## Contract formats and supported inputs
 
-See [development checks](CONTRIBUTING.md), [security](SECURITY.md)
-and the [workspace design](docs/adr/0001-workspace.md).
+| Format | Schema | Example |
+| --- | --- | --- |
+| Analysis job, version 1 | [Job schema](schemas/job.schema.json) | [Valid job](schemas/example.json), [invalid path](schemas/invalid.json) |
+| Behavior contract, version 1 draft | [Behavior schema](schemas/contract.schema.json) | [Greeting contract](schemas/contract.json) |
+
+Use `validate FILE` for a job manifest or `validate FILE --kind behavior` for a
+behavior contract. Validation checks format and evidence consistency. It does
+not execute source or establish that verification or human approval occurred.
+
+Analysis accepts a single UTF-8 Python file up to 1 MiB. Translation accepts up
+to 16 KiB without encoding declarations. The supported subset includes strings,
+concatenation, simple f-strings, positional string functions with one return,
+`print`, and the standard main guard. Define functions before printing. Imports,
+file access, interactive input, loops, and arithmetic are outside this subset.
+
+Job IDs contain 1–48 lowercase ASCII letters, digits, hyphens, or underscores,
+starting with a letter or digit. Jobs use fixed `source.py` and `analysis.json`
+paths and require both `read-input` and `write-report` permissions.
+
+## Development checks
+
+```powershell
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+py -3.13 -I verification/test_worker.py
+py -3.13 -I verification/test_pipeline.py
+node verification/studio.cjs
+```
+
+To include the live Docker pipeline test, set the variable before running the
+pipeline suite:
+
+```powershell
+$env:SOULFORGE_CONTAINER_TEST = "1"
+py -3.13 -I verification/test_pipeline.py
+```
+
+[.env.example](.env.example) documents this optional setting. SoulForge does not
+automatically load `.env` files. See [CONTRIBUTING.md](CONTRIBUTING.md) for review
+and shared-contract checks and [SECURITY.md](SECURITY.md) for execution boundaries.
+
+## Maintainers and ownership
+
+The repository belongs to [Aryabhatta001](https://github.com/Aryabhatta001).
+
+| Maintainer | Responsibilities |
+| --- | --- |
+| [Akshay Sharma — @Akshay82480sharma](https://github.com/Akshay82480sharma) | Lead maintainer; Rust core, CLI, shared contracts, integration, and release decisions |
+| [Rudraraj — @Rudrarajsinh-Rana](https://github.com/Rudrarajsinh-Rana) | Python analysis, translation, and Python contract compatibility |
+| Rehan — GitHub handle pending | Studio and end-to-end verification coordination |
+
+See [MAINTAINERS.md](MAINTAINERS.md) for responsibilities and handovers and
+[CODEOWNERS](.github/CODEOWNERS) for review ownership. The dated `handoffs/`
+bundle is a historical snapshot; current development happens at the repository root.
+
+## License
+
+A repository license has not yet been selected. The greeting fixture was written
+for this project without external source. See the [workspace design](docs/adr/0001-workspace.md)
+and [roadmap](docs/roadmap.md) for architecture and planned work.

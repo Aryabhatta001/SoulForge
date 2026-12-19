@@ -6,16 +6,18 @@ These three members own the work listed under their names in each milestone. Aks
 
 | Developer | Roadmap work | Next deliverable |
 | --- | --- | --- |
-| Akshay (@Akshay82480sharma) | Core, CLI, shared schemas and release decisions | Run the greeting fixture through CLI verify and export with Docker. Check the exported ZIP and record the result. |
-| Rudraraj (@ru-2008) | Analysis, Python worker, translation and their regression tests | Add a supported string-function fixture and an unsupported-input case. Check the generated contract and rejection behavior in the pipeline tests. |
+| Akshay (@Akshay82480sharma) | Core, CLI, shared schemas and release decisions | Hand over the Day 2 draft job/behavior contracts for consumer review, then draft project/IR and job-state types. See [daily TODO](../TODO.md). |
+| Rudraraj (@Rudrarajsinh-Rana) | Analysis, Python worker, translation and their regression tests | Add a supported string-function fixture and an unsupported-input case. Check the generated contract and rejection behavior in the pipeline tests. |
 | Rehan (GitHub handle pending) | Studio and Verification, including end-to-end fixtures and CI | Show the greeting contract's expected output in Studio and add a viewer test that compares the display with the fixture. |
 
 ## Current status
 
 The foundation and Python CLI are in progress. Static analysis, constrained
-string translation and draft review are available. The Docker comparison and
-ZIP export need a live container test. Desktop packaging, repair, profiling
-and later milestones remain open. See the [local workflow](../README.md).
+string translation and draft review are available. The greeting fixture has
+passed live Docker comparison and ZIP export locally. Day 2 adds typed Rust
+job/behavior validation and a draft behavior schema; consumer review is pending.
+Desktop packaging, repair, profiling and later milestones remain open. See
+the [local workflow](../README.md) and [Day 2 handover](day-2.md).
 
 Before advancing, record the test results, fixture permissions, known gaps
 and release decision. Keep expected results separate from generated code.

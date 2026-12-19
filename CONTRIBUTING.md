@@ -10,6 +10,11 @@ in crates/cli and reusable workspace operations in crates/core.
 
 Run these checks from the repository root before merging.
 
+For contract changes, run both Rust and Python suites: they consume the shared
+job cases in `verification/fixtures/job-manifests.json`. Keep the behavior
+example in `schemas/contract.json` consistent with the greeting translator.
+See [Day 2 contract notes](docs/day-2.md) and [current maintainers](MAINTAINERS.md).
+
 ```powershell
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
