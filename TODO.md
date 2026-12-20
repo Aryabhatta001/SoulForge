@@ -30,6 +30,7 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [x] Akshay: define project, source snapshot and artifact identity types.
 - [x] Akshay: move import into Rust, preserve exact input bytes and refuse existing jobs.
 - [x] Akshay: check copied source identity before and after worker operations.
+- [x] Rudraraj: add supported (`swap_args.py`) and unsupported (`keyword_arg.py`) call fixtures with pipeline tests. (commit 68fb0cc)
 
 ## Day 4 - Inventory IR
 
@@ -37,12 +38,16 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [x] Akshay: preserve symbol kinds, stable node IDs and source line references.
 - [x] Akshay: expose the persisted IR through the native `ir` command.
 - [x] Akshay: publish draft project, IR and event schemas with consistent examples.
+- [x] Rudraraj: propose inventory v2 schema (entry points, CLI arguments, import classes, side effects, unknowns) and LF example JSON. (commits 11572c6, 9c36f2a)
+- [x] Rudraraj: implement static inventory v2 AST analyzer (`intelligence/inventory.py`) with alias resolution, side-effect allowlist, and unknowns. (commit ac167df)
 
 ## Day 5 - State and events
 
 - [x] Akshay: define allowed imported/analyzed/drafted/verified/exported transitions.
 - [x] Akshay: record action starts, successes and failures without advancing failed jobs.
 - [x] Akshay: persist the verified report and expose `status --json` and `events`.
+- [x] Rudraraj: reject `SyntaxWarning` sources in `translate.py` with `line N:` errors and suppress `SyntaxWarning` during `worker.py` `analyze` parse. (commit 68fb0cc)
+- [x] Rudraraj: add `worker.py` `inventory` action requiring prior `analyze` and immutable `inventory.json` output. (commit 26c7c6d)
 
 ## Day 6 - Local storage
 
@@ -50,6 +55,7 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [x] Akshay: add per-job writer locks, atomic record publication and storage limits.
 - [x] Akshay: reject changed artifacts and malformed or missing committed records.
 - [x] Akshay: track legacy jobs using validated static artifacts without inferring verification.
+- [x] Rudraraj: add stdlib-only provider interface, strict schema validator, secret redaction, and deterministic offline fake provider. (commits 5cefc41, 072193e, 65b7106)
 
 ## Day 7 - Integration and handover
 
@@ -57,6 +63,7 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [x] Akshay: add Windows/Linux CI checks and the opt-in live native CLI Docker test.
 - [x] Akshay: document commands, storage boundaries and interruption behavior in [the Days 3-7 handover](docs/days-3-7.md).
 - [x] Akshay: pass the full local check (34 Rust and 26 Python tests, live Docker and Studio), then review the implementation and handover for publication.
+- [x] Rudraraj: add regression tests for providers (`verification/test_providers.py`, 6 tests) and inventory v2/worker ordering (`verification/test_inventory.py`, 6 tests). (commits c1c2059, ae796de; `test_cli.py` blocked locally by missing Python 3.13)
 - [x] Handover: Rudraraj reviews Python inventory/worker compatibility for the new native lifecycle. (reviewed `days-3-7.md`, `main.rs`, `project.rs`, `store.rs`, `worker.py`; `SyntaxWarning` fixed in `68fb0cc`; noted Windows `py -3.13` pin in `main.rs`)
 - [x] Handover: Rehan reviews the new project/IR/event contracts for Studio integration.
 
