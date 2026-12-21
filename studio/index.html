@@ -35,21 +35,135 @@
 const select = document.querySelector("input");
 const panel = document.querySelector("section");
 const details = document.querySelector("pre");
+const tableHead = document.querySelector("thead tr");
+const tableBody = document.querySelector("tbody");
+const sourceHash = document.querySelector("code");
+const statusLine = document.querySelector("[role=status]");
+const JOB_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+const SYMBOL_KINDS = new Set(["FunctionDef", "AsyncFunctionDef", "ClassDef", "Import", "ImportFrom"]);
+const ARTIFACT_KINDS = new Set(["analysis", "rust", "cargo", "contract", "archive"]);
+const STATES = new Set(["imported", "analyzed", "drafted", "verified", "exported"]);
+const ACTIONS = new Set(["analyze", "draft", "verify", "export"]);
+const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const isUint32 = value => Number.isInteger(value) && value >= 0 && value <= 4294967295;
+const hasKeys = (obj, keys) => obj !== null && typeof obj === "object" && !Array.isArray(obj) &&
+  Object.keys(obj).length === keys.length && keys.every(key => Object.hasOwn(obj, key));
 function jobInfo(job) {
   if (!job || job.version !== "1" || job.operation !== "analyze" ||
-      typeof job.id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,47}$/.test(job.id) ||
+      typeof job.id !== "string" || !JOB_ID.test(job.id) ||
       job.input !== "source.py" || job.output !== "analysis.json" ||
       Object.keys(job).length !== 6 ||
       JSON.stringify(job.permissions) !== '["read-input","write-report"]') throw Error();
   return [job.id, job.operation, job.input + " -> " + job.output, job.permissions.join(", ")].join("\n");
+}
+function checkSource(src) {
+  if (!hasKeys(src, ["path", "sha256", "bytes", "lines"]) || src.path !== "source.py" ||
+      !digest(src.sha256) || !Number.isInteger(src.bytes) || src.bytes < 0 || src.bytes > 1048576 ||
+      !Number.isInteger(src.lines) || src.lines < 1 || src.lines > 1048577) throw Error();
+}
+function checkArtifact(artifact) {
+  if (!hasKeys(artifact, ["kind", "sha256", "bytes"]) || !ARTIFACT_KINDS.has(artifact.kind) ||
+      !digest(artifact.sha256) || !Number.isInteger(artifact.bytes) ||
+      artifact.bytes < 0 || artifact.bytes > 16000000) throw Error();
+}
+function checkVerification(report) {
+  if (!hasKeys(report, ["status", "images", "stdout_sha256", "source_sha256", "rust_sha256",
+      "python_container_ms", "rust_build_and_run_container_ms"]) || report.status !== "passed" ||
+      !Array.isArray(report.images) || report.images.length !== 2 ||
+      report.images[0] !== "python:3.13-slim" || report.images[1] !== "rust:1.90-slim" ||
+      !digest(report.stdout_sha256) || !digest(report.source_sha256) || !digest(report.rust_sha256) ||
+      typeof report.python_container_ms !== "number" || !Number.isFinite(report.python_container_ms) ||
+      report.python_container_ms < 0 || typeof report.rust_build_and_run_container_ms !== "number" ||
+      !Number.isFinite(report.rust_build_and_run_container_ms) ||
+      report.rust_build_and_run_container_ms < 0) throw Error();
+}
+function checkIr(ir) {
+  if (!hasKeys(ir, ["version", "job_id", "language", "source", "symbols"]) ||
+      ir.version !== "1" || typeof ir.job_id !== "string" || !JOB_ID.test(ir.job_id) ||
+      ir.language !== "python" || !Array.isArray(ir.symbols)) throw Error();
+  checkSource(ir.source);
+  for (const sym of ir.symbols) {
+    if (!hasKeys(sym, ["id", "kind", "name", "line"]) || !isUint32(sym.id) ||
+        !SYMBOL_KINDS.has(sym.kind) || typeof sym.name !== "string" || !sym.name ||
+        !Number.isInteger(sym.line) || sym.line < 1 || sym.line > 4294967295) throw Error();
+  }
+}
+function checkEvent(entry) {
+  if (!hasKeys(entry, ["version", "sequence", "timestamp_ms", "job_id", "event"]) ||
+      entry.version !== "1" || !Number.isInteger(entry.sequence) || entry.sequence < 1 ||
+      entry.sequence > 512 || !Number.isInteger(entry.timestamp_ms) || entry.timestamp_ms < 0 ||
+      typeof entry.job_id !== "string" || !JOB_ID.test(entry.job_id)) throw Error();
+  const ev = entry.event;
+  if (!ev || typeof ev !== "object" || Array.isArray(ev)) throw Error();
+  if (ev.type === "imported") {
+    if (!hasKeys(ev, ["type", "source"])) throw Error();
+    checkSource(ev.source);
+  } else if (ev.type === "adopted") {
+    if (!hasKeys(ev, ["type", "source", "state", "artifacts", "ir"]) ||
+        !new Set(["imported", "analyzed", "drafted"]).has(ev.state) ||
+        !Array.isArray(ev.artifacts) || ev.artifacts.length > 5) throw Error();
+    checkSource(ev.source);
+    for (const artifact of ev.artifacts) checkArtifact(artifact);
+    if (ev.ir !== null) checkIr(ev.ir);
+  } else if (ev.type === "started") {
+    if (!hasKeys(ev, ["type", "action"]) || !ACTIONS.has(ev.action)) throw Error();
+  } else if (ev.type === "succeeded") {
+    if (!hasKeys(ev, ["type", "action", "artifacts", "ir", "verification"]) ||
+        !ACTIONS.has(ev.action) || !Array.isArray(ev.artifacts) || ev.artifacts.length > 5) throw Error();
+    for (const artifact of ev.artifacts) checkArtifact(artifact);
+    if (ev.ir !== null) checkIr(ev.ir);
+    if (ev.verification !== null) checkVerification(ev.verification);
+  } else if (ev.type === "failed") {
+    if (!hasKeys(ev, ["type", "action", "message"]) || !ACTIONS.has(ev.action) ||
+        typeof ev.message !== "string" || ev.message.length > 2048) throw Error();
+  } else {
+    throw Error();
+  }
+}
+function checkProject(project) {
+  if (!hasKeys(project, ["version", "id", "source", "state", "active_action", "revision",
+      "last_error", "artifacts", "ir", "verification"]) || project.version !== "1" ||
+      typeof project.id !== "string" || !JOB_ID.test(project.id) ||
+      !STATES.has(project.state) ||
+      !(project.active_action === null || ACTIONS.has(project.active_action)) ||
+      !Number.isInteger(project.revision) || project.revision < 1 || project.revision > 512 ||
+      !(project.last_error === null || (typeof project.last_error === "string" && project.last_error.length <= 2048)) ||
+      !Array.isArray(project.artifacts) || project.artifacts.length > 5) throw Error();
+  checkSource(project.source);
+  for (const artifact of project.artifacts) checkArtifact(artifact);
+  if (project.ir !== null) checkIr(project.ir);
+  if (project.verification !== null) checkVerification(project.verification);
+}
+function formatTimestamp(ms) {
+  return ms === 0 ? "not recorded" : new Date(ms).toISOString();
 }
 function show(title, lines) {
   details.textContent = lines.join("\n");
   details.hidden = false;
   statusLine.textContent = title;
 }
-const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
-const statusLine = document.querySelector("[role=status]");
+function renderTable(headers, values, sha) {
+  const head = document.createDocumentFragment();
+  for (const label of headers) {
+    const cell = document.createElement("th");
+    cell.textContent = label;
+    head.append(cell);
+  }
+  tableHead.replaceChildren(head);
+  const rows = document.createDocumentFragment();
+  for (const rowValues of values) {
+    const row = document.createElement("tr");
+    for (const value of rowValues) row.insertCell().textContent = value;
+    rows.append(row);
+  }
+  tableBody.replaceChildren(rows);
+  sourceHash.textContent = sha;
+  panel.hidden = false;
+}
+function showIr(ir) {
+  renderTable(["ID", "Kind", "Name", "Line"],
+    ir.symbols.map(sym => [sym.id, sym.kind, sym.name, sym.line]), ir.source.sha256);
+}
 select.onchange = async () => {
   const file = select.files[0];
   if (!file) return;
@@ -58,7 +172,59 @@ select.onchange = async () => {
     if (file.size > 16000000) throw Error("Report exceeds 16 MB.");
     const data = JSON.parse(await file.text());
     if (select.files[0] !== file) return;
+    if (Array.isArray(data)) {
+      if (data.length === 0 || data.length > 512) throw Error();
+      for (const entry of data) checkEvent(entry);
+      const ordered = [...data].sort((a, b) => a.sequence - b.sequence);
+      const lines = ordered.map(entry => {
+        const ev = entry.event;
+        const parts = ["#" + entry.sequence, formatTimestamp(entry.timestamp_ms), ev.type];
+        if (ev.action) parts.push(ev.action);
+        if (ev.state) parts.push(ev.state);
+        if (Array.isArray(ev.artifacts) && ev.artifacts.length) {
+          parts.push("artifacts: " + ev.artifacts.map(a => a.kind).join(", "));
+        }
+        if (ev.message) parts.push(ev.message);
+        return parts.join("  |  ");
+      });
+      return show(ordered[0].job_id + " / " + ordered.length + " events", lines);
+    }
+    if (!data || typeof data !== "object") throw Error();
     if (data.operation) return show("Job manifest", [jobInfo(data)]);
+    if (Object.hasOwn(data, "language") && Object.hasOwn(data, "job_id")) {
+      checkIr(data);
+      showIr(data);
+      statusLine.textContent = data.job_id + " / IR / " + data.symbols.length + " symbols";
+      return;
+    }
+    if (Object.hasOwn(data, "state") && Object.hasOwn(data, "revision")) {
+      checkProject(data);
+      const artifactLines = data.artifacts.length
+        ? data.artifacts.map(a => "  " + a.kind + " (" + a.bytes + " B)  " + a.sha256)
+        : ["  none"];
+      const verificationLines = data.verification
+        ? ["  " + data.verification.status + " (" + data.verification.images.join(" and ") + ")",
+           "  Output SHA-256  " + data.verification.stdout_sha256,
+           "  Python container (ms)  " + data.verification.python_container_ms,
+           "  Rust build and run container (ms)  " + data.verification.rust_build_and_run_container_ms]
+        : ["  none"];
+      const lines = [
+        "ID  " + data.id,
+        "State  " + data.state,
+        "Revision  " + data.revision,
+        "Active action  " + (data.active_action ?? "none"),
+        "Last error  " + (data.last_error ?? "none"),
+        "",
+        "Source  " + data.source.path + " (" + data.source.bytes + " B, " + data.source.lines + " lines)",
+        "Artifacts",
+        ...artifactLines,
+        "Verification",
+        ...verificationLines
+      ];
+      show(data.id + " / " + data.state + " (rev " + data.revision + ")", lines);
+      if (data.ir) showIr(data.ir);
+      return;
+    }
     if (digest(data.source_sha256) && digest(data.rust_sha256)) {
       const hashes = ["", "Source SHA-256", data.source_sha256, "Rust SHA-256", data.rust_sha256];
       if (data.status === "passed" && digest(data.stdout_sha256) && Array.isArray(data.images)) {
@@ -78,17 +244,13 @@ select.onchange = async () => {
     const {job, symbols, sha256} = data;
     jobInfo(job);
     if (!digest(sha256) || !Array.isArray(symbols)) throw Error();
-    const rows = document.createDocumentFragment();
+    const rows = [];
     for (const {line,kind,name} of symbols) {
       if (!Number.isInteger(line) || line < 1 || typeof kind !== "string" || typeof name !== "string") throw Error();
-      const row = document.createElement("tr");
-      for (const value of [line,kind,name]) row.insertCell().textContent = value;
-      rows.append(row);
+      rows.push([line, kind, name]);
     }
-    document.querySelector("tbody").replaceChildren(rows);
-    document.querySelector("code").textContent = sha256;
+    renderTable(["Line", "Kind", "Name"], rows, sha256);
     statusLine.textContent = job.id + " / " + symbols.length + " entries";
-    panel.hidden = false;
   } catch {
     statusLine.textContent = "Choose a valid SoulForge job or report up to 16 MB.";
   }
