@@ -115,6 +115,18 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [x] Rehan: cross-check one job end to end between CLI and Studio (verification/evidence/02-cli-studio-crosscheck.md).
 - [x] Rehan: collect independent release evidence for the greeting fixture and send Akshay a verification report (verification/evidence/03-release-evidence.md).
 
+## Rudraraj roadmap progress (Python-side modules; not release approval)
+
+- [x] 0.1.1 Repair and recovery (Python side): diagnostic classification, minimal `SyntaxWarning` patch proposals, and 4-condition stopping rule (`intelligence/repair.py`, `verification/test_repair.py`, 5 passed; commit `159a10a`).
+- [x] 0.1.3 Experience memory (Python side): project-scoped `LessonRecord` / `ExperienceStore` with approval, immutable revocation, and no cross-project leakage (`intelligence/experience.py`, `verification/test_experience.py`, 1 passed; uncommitted).
+- [x] 0.2 Multi-file Python: static package/import graph analyzer, cycle detection, and unsupported dependency reporting (`intelligence/multifile.py`, `verification/test_multifile.py`, 3 passed; commits `b36e246`, `c2d142e`).
+- [x] 0.2.2 Dependency optimization mapper: capability/alternative/gap mapping without invented equivalence and prohibited-package blocking (`intelligence/dependencies.py`, `verification/test_dependencies.py`, 2 passed; uncommitted).
+- [x] 0.3 JavaScript / Node static analyzer: imports (`node_builtin`/`relative`/`npm_package`/`native_addon`), promises, events, errors, side effects, and unknowns (`intelligence/node_inventory.py`, `verification/test_node_inventory.py`, 2 passed; commits `40e608c`, `ae1db81`).
+- [x] 0.3.1 Compatibility engine: strict observable-contract comparison classifying `breaking`, `non_breaking`, and `unknown` differences (`intelligence/compatibility.py`, `verification/test_compatibility.py`, 4 passed; commits `6b04641`, `52b127a`).
+- [x] 0.7 Java and C# static analyzers: packages/namespaces, imports/usings, types, methods, side effects, JNI/`DllImport` unknowns, and third-party libraries (`intelligence/jvm_dotnet_inventory.py`, `verification/test_jvm_dotnet_inventory.py`, 2 passed; commits `d9f6f23`, `c8e95d3`).
+- [x] 0.8 C/C++ boundary scanner: `#include`, `extern "C"` ABI boundaries, symbols, and unsafe/semantic risks (`intelligence/cpp_inventory.py`, `verification/test_cpp_inventory.py`, 1 passed; uncommitted).
+- [ ] Still open (shared/integration/hardware/release gates): 0.1.2 live memory profiling, 0.2.1 measured optimization pilot, 0.4–0.4.2 desktop/UI adapters, 0.5–0.5.2 runtime/service intelligence, 0.6–0.6.1 authorized binary/hybrid fixtures, 0.8.1 hardware pilot, 0.9–1.0 hardening/RC/Windows release decision, and Python 3.13 + live Docker verification on this host.
+
 The dated `handoffs/` bundle remains a historical snapshot. Develop against the
 repository root and use the current maintainer and TODO files for handover.
 
