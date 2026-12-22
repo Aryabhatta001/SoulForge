@@ -108,9 +108,9 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [ ] Akshay: record accept/defer/reject for each inventory field and the Windows Python 3.13 requirement; add a regression test for each changed behavior.
 - [ ] Akshay: specify job-stop behavior (diagnostic fields, retry limit, cancellation) with a transition table of last committed state, retained files and next allowed action.
 - [ ] Akshay: prepare the release decision after reviewing Rehan's evidence and Rudraraj's fixture permissions; resolve the repository license; record go/hold tied to a reviewed commit.
-- [ ] Rudraraj: close the local test gap (confirm Python 3.13, build the CLI, repeat the native lifecycle test) or send Akshay the exact blocker.
-- [ ] Rudraraj: check inventory compatibility on one permitted fixture and list the fields Rust and Studio still need to review.
-- [ ] Rudraraj: prepare repair evidence (swap_args supported, keyword_arg rejected) and propose a stopping rule for repeated diagnostics.
+- [x] Rudraraj: close the local test gap (confirm Python 3.13, build the CLI, repeat the native lifecycle test) or send Akshay the exact blocker. (verification/evidence/05-rudraraj-local-test-gap.md: `py -3.13` missing, CLI returns exit 103; 79 Rust, 31 Python 3.12, Studio passed; Docker skipped)
+- [x] Rudraraj: check inventory compatibility on one permitted fixture and list the fields Rust and Studio still need to review. (verification/evidence/06-rudraraj-inventory-compatibility.md: `compat-greeting` run on `greeting.py` with ordering rejection verified)
+- [x] Rudraraj: prepare repair evidence (swap_args supported, keyword_arg rejected) and propose a stopping rule for repeated diagnostics. (verification/evidence/07-rudraraj-repair-evidence.md)
 - [x] Rehan: finish the Studio viewer review of the greeting contract and request a teammate review (verification/evidence/01-studio-greeting-review.md).
 - [x] Rehan: cross-check one job end to end between CLI and Studio (verification/evidence/02-cli-studio-crosscheck.md).
 - [x] Rehan: collect independent release evidence for the greeting fixture and send Akshay a verification report (verification/evidence/03-release-evidence.md).
