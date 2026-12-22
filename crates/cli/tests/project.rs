@@ -1,4 +1,5 @@
-use serde_json::Value;
+use serde_json::{Value, json};
+use soulforge_core::{project::JobAction, store::JobStore};
 use std::{
     fs,
     path::Path,
@@ -65,4 +66,61 @@ fn native_inspection_rejects_modified_input_and_invalid_ids() {
     );
     // Audit records remain readable after source damage.
     assert!(cli(folder.path(), &["events", "demo"]).status.success());
+}
+
+fn recovery_plan(root: &Path) -> Value {
+    let result = cli(root, &["recovery-plan", "demo"]);
+    assert!(result.status.success(), "{result:?}");
+    assert!(result.stderr.is_empty(), "{result:?}");
+    serde_json::from_slice(&result.stdout).unwrap()
+}
+
+#[test]
+fn recovery_plan_is_read_only_and_distinguishes_an_observed_lock() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    fs::write(root.join("input.py"), b"print('not executed')\n").unwrap();
+    assert!(cli(root, &["init"]).status.success());
+    assert!(cli(root, &["import", "demo", "input.py"]).status.success());
+    let clean = recovery_plan(root);
+    assert_eq!(clean["version"], "1");
+    assert_eq!(clean["revision"], 1);
+    assert_eq!(clean["recommendation"], "no_issue_observed");
+    assert_eq!(clean["uncommitted_outputs"], json!([]));
+
+    let workspace = root.join("workspace");
+    let store = JobStore::open(&workspace, "demo").unwrap();
+    let writer = store.writer().unwrap();
+    writer.start(JobAction::Analyze).unwrap();
+    let project = workspace.join("projects/job-demo");
+    let lock = project.join(".soulforge/lock");
+    let lock_bytes = fs::read(&lock).unwrap();
+    let pending = project.join(".soulforge/events/.pending-test");
+    fs::write(&pending, b"not a committed event").unwrap();
+    let output = workspace.join("artifacts/job-demo");
+    fs::create_dir(&output).unwrap();
+    let partial = output.join("analysis.json");
+    fs::write(&partial, b"partial").unwrap();
+
+    let observed = recovery_plan(root);
+    assert_eq!(observed["state"], "imported");
+    assert_eq!(observed["revision"], 2);
+    assert_eq!(observed["unfinished_action"], "analyze");
+    assert_eq!(observed["lock_observed"], true);
+    assert!(observed["recorded_failure"].is_null());
+    assert_eq!(
+        observed["uncommitted_outputs"],
+        json!(["analysis_directory"])
+    );
+    assert_eq!(observed["recommendation"], "review_lock");
+    assert_eq!(fs::read(&lock).unwrap(), lock_bytes);
+
+    drop(writer);
+    let unlocked = recovery_plan(root);
+    assert_eq!(unlocked["lock_observed"], false);
+    assert_eq!(unlocked["unfinished_action"], "analyze");
+    assert_eq!(unlocked["recommendation"], "use_fresh_job");
+    assert_eq!(store.events().unwrap().len(), 2);
+    assert_eq!(fs::read(&pending).unwrap(), b"not a committed event");
+    assert_eq!(fs::read(&partial).unwrap(), b"partial");
 }

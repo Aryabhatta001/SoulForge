@@ -1,0 +1,10 @@
+{
+  "version": "1",
+  "job_id": "fixture",
+  "run_id": "2d30397adb29400da1e98541bfc43b60",
+  "action": "analyze",
+  "outcome": {
+    "status": "completed",
+    "output": "artifact_candidate"
+  }
+}

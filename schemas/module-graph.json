@@ -1,0 +1,45 @@
+{
+  "version": "1",
+  "entry_module": "main",
+  "modules": [
+    {
+      "id": "main",
+      "relative_path": "main.py",
+      "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "imports": [
+        "greetings"
+      ]
+    },
+    {
+      "id": "greetings",
+      "relative_path": "pkg/greetings.py",
+      "source_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "imports": []
+    }
+  ],
+  "dependencies": [
+    {
+      "name": "fixture_dep",
+      "version": "1.2.3",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "unreviewed_dep",
+      "version": "2.0.0",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "license": "MIT"
+    }
+  ],
+  "allowlist": [
+    {
+      "name": "fixture_dep",
+      "version": "1.2.3",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "license": "Apache-2.0"
+    }
+  ],
+  "unresolved_imports": [
+    "dynamic_feature"
+  ]
+}

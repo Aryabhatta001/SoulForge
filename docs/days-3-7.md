@@ -118,7 +118,32 @@ Before starting, the writer reserves room for a result and two event slots.
 Inputs remain limited to 1 MiB and artifacts to 16 MB each. Direct symbolic
 links, Windows reparse entries and unexpected journal entries are rejected.
 
+### Worker failure diagnostics
+
+The native CLI classifies worker location, launch, exit, and rejected-report
+failures before recording the existing failure event. It records a short error
+category and, where applicable, the exit code and stdout/stderr byte counts.
+Raw worker streams and internal validation details are not put in failure
+messages. A recognized translator rejection can add a fixed human-readable
+hint. Successful stdout is still emitted after the result is committed;
+captured stderr is not forwarded. These diagnostics do not change the
+worker protocol, stored event shape, review requirements, or retry behavior.
+
 ### Interruption and trust boundaries
+
+`soulforge recovery-plan ID` emits a version 1 read-only JSON observation after
+validating the saved project. It reports the last completed state and revision,
+an unfinished action, a failure if it is the last committed event, and whether
+a lock path was observed. A lock observation is not a process check; neither
+its presence nor absence proves that a worker is or is not running.
+
+Output observations refer to existing destination slots not recorded as artifacts:
+`analysis_directory` is the job artifact directory, `draft_directory` is its
+`draft/` child, and `archive` is `verified.zip`. Their contents are not promoted,
+and pending event files are not treated as committed. Recommendations are
+`review_lock`, `use_fresh_job`, `review_failure`, or `no_issue_observed`; none
+authorizes a retry or performs a recovery action. Use `events` to inspect journal
+history if a source or artifact integrity check fails.
 
 After a killed process or failed disk write, a started action, lock or partial
 output may remain. Inspect `events` and preserve the files. Never remove a lock
@@ -178,3 +203,15 @@ Local Windows results:
 Unix-only symbolic-link tests are wired into Linux CI and were not executed on
 the Windows host. These are local author results; CI and independent consumer
 review remain separate. No performance benchmark or release approval is claimed.
+
+## Later core review handoff (22 December 2026)
+
+See the [core review packet](akshay-core-review-2026-12-22.md) and
+[version gate matrix](akshay-v1-core-matrix-2026-12-22.md). Historical validation
+above stays distinct from the newer author checkpoint: 79 Debug workspace
+tests and 15 focused Release tests passed, no generated application execution.
+The review candidate combines pinned main adc246c1748a1c7e4bfe1f6b60850a2ee135dcdb
+consumer progress with Akshay's scoped native fixture assembly, durable evidence
+records and source package. Worker/Studio agreement, process lifecycle,
+lock-aware verification, independent permitted fixtures and release gate remain
+open. No formal V1.0 acceptance.

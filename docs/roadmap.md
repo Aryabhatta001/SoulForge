@@ -6,9 +6,9 @@ These three members own the work listed under their names in each milestone. Aks
 
 | Developer | Roadmap work | Next deliverable |
 | --- | --- | --- |
-| Akshay (@Akshay82480sharma) | Core, CLI, shared schemas and release decisions | Hand over the Days 3-7 project/IR, state/event storage and lifecycle checks for consumer review. See [daily TODO](../TODO.md). |
-| Rudraraj (@Rudrarajsinh-Rana) | Analysis, Python worker, translation and their regression tests | Add a supported string-function fixture and an unsupported-input case. Check the generated contract and rejection behavior in the pipeline tests. |
-| Rehan (@Rehan-503) | Studio and Verification, including end-to-end fixtures and CI | Show the greeting contract's expected output in Studio and add a viewer test that compares the display with the fixture. |
+| Akshay (@Akshay82480sharma) | Core, CLI, shared schemas and release decisions | Reconcile typed worker/AppSpec contracts with both consumers; prove process lifecycle and lock-aware fixture verification. See [daily TODO](../TODO.md) and [core milestone matrix](akshay-v1-core-matrix-2026-12-22.md). |
+| Rudraraj (@Rudrarajsinh-Rana) | Analysis, Python worker, translation and their regression tests | Complete the Python 3.13 native lifecycle rerun, inventory-v2 permitted-fixture compatibility, and bounded repair evidence/stopping rule. |
+| Rehan (@Rehan-503) | Studio and Verification, including end-to-end fixtures and CI | Review new shared contracts and integrated core candidate; the greeting viewer, CLI cross-check and independent evidence are recorded complete at the pinned main checkpoint. |
 
 ## Current status
 
@@ -254,3 +254,18 @@ Only reuse approved lessons with supporting evidence and a rollback path.
   - Verify delivery. Re-run release suite, publish evidence, support matrix, security and regression report.
 
 **Acceptance** Pass all supported cases, resolve critical and high issues, document limitations and rollback, and record Akshay's release decision.
+
+## Akshay review candidate checkpoint (22 December 2026)
+
+The [implementation matrix](akshay-v1-core-matrix-2026-12-22.md) records working
+bounded core foundations across later milestones, not completion of those
+version gates. The review candidate starts from GitHub main adc246c1748a1c7e4bfe1f6b60850a2ee135dcdb with Rudraraj's inventory-v2/provider
+changes and Rehan's three independent greeting evidence reports retained.
+Akshay's author checkpoint passed 79 Rust Debug workspace tests and 15
+focused Release tests, formatting and Clippy. Exact approved native fixture
+source assembly, source bundles, evidence stores, supplied observation
+comparison and source-only package do not run imported or generated apps.
+Actual owned process lifecycle, lock-aware native verification/export, shared
+consumer agreement, licensed behavioral fixtures, measured optimization,
+general adapters and release acceptance remain open. Apache 2.0 selected for
+project source; third-party/fixture provenance remains a release gate. HOLD.

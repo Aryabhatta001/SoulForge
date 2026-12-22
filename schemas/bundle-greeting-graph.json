@@ -1,0 +1,23 @@
+{
+  "version": "1",
+  "entry_module": "main",
+  "modules": [
+    {
+      "id": "greetings",
+      "relative_path": "greetings.py",
+      "source_sha256": "aeefca174b3643a42d7b218c35787db65a94a3645161ba840a518c962f9c1d54",
+      "imports": []
+    },
+    {
+      "id": "main",
+      "relative_path": "main.py",
+      "source_sha256": "686de70cd4d82074ae45bd71952d9c14f8e9d68b28b0d391bdc9d6417c28c3b3",
+      "imports": [
+        "greetings"
+      ]
+    }
+  ],
+  "dependencies": [],
+  "allowlist": [],
+  "unresolved_imports": []
+}

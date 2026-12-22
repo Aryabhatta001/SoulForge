@@ -1,11 +1,16 @@
+mod outcome_review;
+mod worker_result;
+
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use soulforge_core::contracts::{BehaviorContract, JobManifest};
+use soulforge_core::contracts::{AppSpec, BehaviorContract, JobManifest, WorkerOutcome};
 use soulforge_core::{project::JobAction, store::JobStore};
 use std::{
     io::Write,
     path::PathBuf,
     process::{Command, ExitCode},
 };
+
+use worker_result::{WorkerFailure, WorkerOutput, finish_worker};
 
 #[derive(Parser)]
 #[command(version, about = "Manage local SoulForge reconstruction jobs")]
@@ -35,6 +40,8 @@ struct Review {
 enum ContractKind {
     Job,
     Behavior,
+    WorkerOutcome,
+    AppSpec,
 }
 
 #[derive(Subcommand)]
@@ -44,11 +51,14 @@ enum Action {
         #[arg(default_value = "workspace")]
         path: PathBuf,
     },
-    /// Check a version 1 job manifest or behavior contract without Python
+    /// Check a version 1 job manifest, behavior contract or draft worker outcome without Python
     Validate {
         manifest: PathBuf,
         #[arg(long, value_enum, default_value = "job")]
         kind: ContractKind,
+        /// Print a versioned JSON validation report on stdout
+        #[arg(long)]
+        json: bool,
     },
     /// Copy a Python source file into a new job
     Import {
@@ -65,12 +75,211 @@ enum Action {
         #[arg(long)]
         json: bool,
     },
+    /// Report unfinished work and uncommitted output without modifying the job
+    RecoveryPlan(Job),
+    /// Copy exact approved manifest-listed Python source bytes into a separate bundle
+    BundleImport {
+        manifest: PathBuf,
+        source_root: PathBuf,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        manifest_sha256: String,
+    },
+    /// Inspect a committed bundle and recheck source bytes
+    BundleStatus {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+    },
+    /// Bind a logical graph to the exact imported bundle
+    BundleGraph {
+        id: String,
+        graph: PathBuf,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+    },
+    /// Assemble only the exact approved multi-file greeting fixture
+    BundleAssembleGreeting {
+        id: String,
+        graph: PathBuf,
+        spec: PathBuf,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        manifest_sha256: String,
+        #[arg(long)]
+        graph_sha256: String,
+        #[arg(long)]
+        spec_sha256: String,
+    },
+    /// Inspect the exact unverified multi-file fixture candidate
+    BundleCandidateStatus {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+    },
+    /// Plan source-only package for exact committed fixture without writes
+    BundlePackagePlan {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+    },
+    /// Materialize exact approved source-only package
+    BundlePackage {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        manifest_sha256: String,
+    },
+    /// Recheck source-only package bytes and original committed fixture
+    BundlePackageStatus {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+    },
+    /// Inspect a logical module graph and compare exact caller-supplied dependency locks
+    GraphPlan { graph: PathBuf },
+    /// Compare bounded supplied typed observations without invoking either program
+    CompareObservations { evidence: PathBuf },
+    /// List documented native adapter capability limits
+    AdapterRegistry,
+    /// Inspect a proposed AppSpec against committed inventory without approval
+    SpecPlan {
+        #[command(flatten)]
+        job: Job,
+        spec: PathBuf,
+    },
+    /// Inspect a requested attempt budget without launching or authorizing retries
+    AttemptPlan {
+        #[command(flatten)]
+        job: Job,
+        #[arg(long, value_enum)]
+        action: outcome_review::ExpectedAction,
+        #[arg(long)]
+        max_attempts: u16,
+    },
+    /// Inspect committed behavior evidence and hashes before human review
+    ReviewPlan(Job),
+    /// Summarize existing timing evidence linked to a committed verified job
+    BenchmarkReport {
+        #[command(flatten)]
+        job: Job,
+        evidence: PathBuf,
+    },
+    /// Summarize paired supplied resource evidence, without observing processes
+    ResourceReport {
+        #[command(flatten)]
+        job: Job,
+        evidence: PathBuf,
+    },
+    /// Record explicitly reviewed exact resource evidence immutably
+    RecordResource {
+        #[command(flatten)]
+        job: Job,
+        evidence: PathBuf,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        revision: u64,
+        #[arg(long)]
+        evidence_sha256: String,
+    },
+    /// Recheck stored resource evidence against the current job
+    RecordedResource {
+        #[command(flatten)]
+        job: Job,
+        digest: String,
+    },
+    /// Retain a typed scoped lesson proposal, never a promotion or executable strategy
+    RecordLesson {
+        #[command(flatten)]
+        job: Job,
+        proposal: PathBuf,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        revision: u64,
+        #[arg(long)]
+        proposal_sha256: String,
+    },
+    /// Inspect only this project's retained proposal metadata
+    ListLessons(Job),
+    /// Append an explicitly reviewed proposal revocation without deletion
+    RevokeLesson {
+        #[command(flatten)]
+        job: Job,
+        lesson_id: String,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        proposal_sha256: String,
+    },
+    /// Record reviewed experiment metadata, never activate a strategy
+    RecordExperiment {
+        #[command(flatten)]
+        job: Job,
+        proposal: PathBuf,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        revision: u64,
+        #[arg(long)]
+        proposal_sha256: String,
+    },
+    /// Inspect this job's experiment proposals and rollback targets
+    ListExperiments(Job),
+    /// Withdraw a proposal without changing a strategy
+    WithdrawExperiment {
+        #[command(flatten)]
+        job: Job,
+        experiment_id: String,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        proposal_sha256: String,
+    },
+    /// Match a supplied worker report against independent expected identities and active job
+    InspectWorkerOutcome {
+        #[command(flatten)]
+        job: Job,
+        report: PathBuf,
+        #[arg(long)]
+        revision: u64,
+        #[arg(long)]
+        run_id: String,
+        #[arg(long, value_enum)]
+        action: outcome_review::ExpectedAction,
+        #[arg(long)]
+        request_id: Option<String>,
+    },
     /// Print the committed job events as JSON without Python
     Events(Job),
     /// Print the persisted inventory IR as JSON without Python
     Ir(Job),
     /// Create a static inventory without executing the input
     Analyze(Job),
+    /// Assemble only the exact shipped greeting from an explicitly bound approved AppSpec
+    AssembleGreeting {
+        #[command(flatten)]
+        job: Job,
+        spec: PathBuf,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        revision: u64,
+        #[arg(long)]
+        source_sha256: String,
+        #[arg(long)]
+        spec_sha256: String,
+    },
     /// Translate supported string programs into a Rust source draft
     Draft(Job),
     /// Compare Python and Rust output in disposable Linux containers
@@ -84,47 +293,36 @@ fn worker(action: JobAction, job: Job, approve: bool) -> Result<ExitCode, String
         JobStore::open_or_adopt(&job.workspace, &job.id).map_err(|error| error.to_string())?;
     let writer = store.writer().map_err(|error| error.to_string())?;
     writer.start(action).map_err(|error| error.to_string())?;
-    let result = worker_output(action, &job, approve);
-    match result {
-        Ok(output) if output.status.success() => {
-            if let Err(error) = writer.complete(action, &output.stdout) {
-                let detail = format!("worker output was not accepted: {error}");
-                writer.fail(action, &detail).map_err(|record_error| {
-                    format!("{detail}; cannot record failure: {record_error}")
-                })?;
-                return Err(detail);
-            }
-            std::io::stdout()
-                .write_all(&output.stdout)
-                .map_err(|error| error.to_string())?;
-            std::io::stderr()
-                .write_all(&output.stderr)
-                .map_err(|error| error.to_string())?;
-            Ok(ExitCode::SUCCESS)
-        }
-        other => {
-            let detail = match other {
-                Ok(output) => format!(
-                    "worker exited {}: {}",
-                    output.status,
-                    String::from_utf8_lossy(&output.stderr)
-                ),
-                Err(error) => error,
-            };
-            writer
-                .fail(action, &detail)
-                .map_err(|error| format!("{detail}; cannot record failure: {error}"))?;
-            Err(detail)
-        }
-    }
+    let output = finish_worker(
+        action,
+        worker_output(action, &job, approve).map(WorkerOutput::from),
+        |stdout| writer.complete(action, stdout),
+        |message| writer.fail(action, message),
+    )?;
+    std::io::stdout()
+        .write_all(&output)
+        .map_err(|error| error.to_string())?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn python_worker_command() -> Command {
+    #[cfg(windows)]
+    let mut cmd = Command::new("py");
+    #[cfg(windows)]
+    cmd.arg("-3.13");
+    #[cfg(not(windows))]
+    let mut cmd = Command::new("python3");
+    cmd.args(["-I", "-X", "utf8"]);
+    cmd
 }
 
 fn worker_output(
     action: JobAction,
     job: &Job,
     approve: bool,
-) -> Result<std::process::Output, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+) -> Result<std::process::Output, WorkerFailure> {
+    let exe =
+        std::env::current_exe().map_err(|error| WorkerFailure::ExecutableLocation(error.kind()))?;
     let bundled = exe.with_file_name("intelligence").join("worker.py");
     let script = if bundled.is_file() {
         bundled
@@ -132,15 +330,10 @@ fn worker_output(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../intelligence/worker.py")
     };
     if !script.is_file() {
-        return Err("Worker missing. Rebuild the CLI from the SoulForge checkout.".into());
+        return Err(WorkerFailure::MissingWorker);
     }
-    #[cfg(windows)]
-    let mut cmd = Command::new("py");
-    #[cfg(windows)]
-    cmd.arg("-3.13");
-    #[cfg(not(windows))]
-    let mut cmd = Command::new("python3");
-    cmd.arg("-I").arg("-X").arg("utf8").arg(script);
+    let mut cmd = python_worker_command();
+    cmd.arg(script);
     cmd.arg(match action {
         JobAction::Analyze => "analyze",
         JobAction::Draft => "draft",
@@ -154,7 +347,7 @@ fn worker_output(
         cmd.arg("--approve");
     }
     cmd.output()
-        .map_err(|e| format!("Cannot launch Python worker: {e}"))
+        .map_err(|error| WorkerFailure::Launch(error.kind()))
 }
 
 fn main() -> ExitCode {
@@ -165,7 +358,11 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             })
             .map_err(|error| format!("Cannot create workspace at {}: {error}", path.display())),
-        Action::Validate { manifest, kind } => validate(&manifest, kind),
+        Action::Validate {
+            manifest,
+            kind,
+            json,
+        } => validate(&manifest, kind, json),
         Action::Import { job, source } => JobStore::import(&job.workspace, &job.id, &source)
             .map(|store| {
                 println!("{}", store.manifest_path().display());
@@ -200,6 +397,198 @@ fn main() -> ExitCode {
             }
             Ok(())
         }),
+        Action::RecoveryPlan(job) => inspect(&job, |store| {
+            let plan = store.recovery_plan().map_err(|error| error.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&plan).map_err(|error| error.to_string())?
+            );
+            Ok(())
+        }),
+        Action::BundleImport {manifest,source_root,workspace,approve,manifest_sha256} =>
+            soulforge_core::store::import_bundle(&workspace,&source_root,&manifest,approve,&manifest_sha256)
+                .map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string()))
+                .map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundleStatus {id,workspace} =>
+            soulforge_core::store::bundle_status(&workspace,&id)
+                .map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string()))
+                .map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundleGraph {id,graph,workspace} =>
+            soulforge_core::store::bundle_graph(&workspace,&id,&graph)
+                .map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string()))
+                .map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundleAssembleGreeting {id,graph,spec,workspace,approve,manifest_sha256,graph_sha256,spec_sha256} =>
+            soulforge_core::store::assemble_bundle_greeting(&workspace,&id,&graph,&spec,soulforge_core::store::BundleApproval{approved:approve,manifest_digest:&manifest_sha256,graph_digest:&graph_sha256,spec_digest:&spec_sha256})
+                .map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string()))
+                .map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundleCandidateStatus {id,workspace} =>
+            soulforge_core::store::bundle_candidate_status(&workspace,&id)
+                .map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string()))
+                .map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundlePackagePlan {id,workspace} => soulforge_core::store::bundle_package_plan(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundlePackage {id,workspace,approve,manifest_sha256} => soulforge_core::store::bundle_package(&workspace,&id,approve,&manifest_sha256).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundlePackageStatus {id,workspace} => soulforge_core::store::bundle_package_status(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::GraphPlan {graph} => soulforge_core::contracts::graph_plan(&graph)
+            .map_err(|e| e.to_string())
+            .and_then(|plan| serde_json::to_string_pretty(&plan).map_err(|e| e.to_string()))
+            .map(|json| {println!("{json}"); ExitCode::SUCCESS}),
+        Action::CompareObservations {evidence} => soulforge_core::contracts::compare_observations(&evidence).map_err(|e|e.to_string()).and_then(|r|{
+            let code=if r.matches{ExitCode::SUCCESS}else{ExitCode::FAILURE};
+            println!("{}",serde_json::to_string_pretty(&r).map_err(|e|e.to_string())?);
+            Ok(code)
+        }),
+        Action::AdapterRegistry => serde_json::to_string_pretty(&serde_json::json!({"version":"1","authority":"none","adapters":soulforge_core::contracts::adapter_registry()}))
+            .map_err(|e|e.to_string()).map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::SpecPlan { job, spec } => inspect(&job, |store| {
+            let plan = store.spec_plan(&spec).map_err(|e| e.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }),
+        Action::AttemptPlan {
+            job,
+            action,
+            max_attempts,
+        } => inspect(&job, |store| {
+            let plan = store
+                .attempt_plan(action.into(), max_attempts)
+                .map_err(|error| error.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&plan).map_err(|error| error.to_string())?
+            );
+            Ok(())
+        }),
+        Action::ReviewPlan(job) => inspect(&job, |store| {
+            let plan = store.review_plan().map_err(|error| error.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&plan).map_err(|error| error.to_string())?
+            );
+            Ok(())
+        }),
+        Action::BenchmarkReport { job, evidence } => inspect(&job, |store| {
+            let report = store
+                .benchmark_report(&evidence)
+                .map_err(|error| error.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
+            );
+            Ok(())
+        }),
+        Action::ResourceReport { job, evidence } => inspect(&job, |store| {
+            let report = store
+                .resource_report(&evidence)
+                .map_err(|e| e.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }),
+        Action::RecordResource {
+            job,
+            evidence,
+            approve,
+            revision,
+            evidence_sha256,
+        } => inspect(&job, |store| {
+            let report = store
+                .record_resource(&evidence, approve, revision, &evidence_sha256)
+                .map_err(|e| e.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }),
+        Action::RecordedResource { job, digest } => inspect(&job, |store| {
+            let report = store
+                .recorded_resource(&digest)
+                .map_err(|e| e.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }),
+        Action::RecordLesson {
+            job,
+            proposal,
+            approve,
+            revision,
+            proposal_sha256,
+        } => inspect(&job, |store| {
+            let report = store
+                .record_lesson(&proposal, approve, revision, &proposal_sha256)
+                .map_err(|e| e.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }),
+        Action::ListLessons(job) => inspect(&job, |store| {
+            let report = store.list_lessons().map_err(|e| e.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }),
+        Action::RevokeLesson {
+            job,
+            lesson_id,
+            approve,
+            proposal_sha256,
+        } => inspect(&job, |store| {
+            let report = store
+                .revoke_lesson(&lesson_id, approve, &proposal_sha256)
+                .map_err(|e| e.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }),
+        Action::RecordExperiment {job,proposal,approve,revision,proposal_sha256} => inspect(&job, |store| {
+            let report=store.record_experiment(&proposal,approve,revision,&proposal_sha256).map_err(|e|e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&report).map_err(|e|e.to_string())?); Ok(())
+        }),
+        Action::ListExperiments(job) => inspect(&job, |store| {
+            let report=store.list_experiments().map_err(|e|e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&report).map_err(|e|e.to_string())?); Ok(())
+        }),
+        Action::WithdrawExperiment {job,experiment_id,approve,proposal_sha256} => inspect(&job, |store| {
+            let report=store.withdraw_experiment(&experiment_id,approve,&proposal_sha256).map_err(|e|e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&report).map_err(|e|e.to_string())?); Ok(())
+        }),
+        Action::InspectWorkerOutcome {
+            job,
+            report,
+            revision,
+            run_id,
+            action,
+            request_id,
+        } => inspect(&job, |store| {
+            let report = outcome_review::inspect(
+                &store,
+                &job.id,
+                &report,
+                revision,
+                &run_id,
+                action.into(),
+                request_id.as_deref(),
+            )?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?
+            );
+            Ok(())
+        }),
         Action::Events(job) => inspect(&job, |store| {
             let events = store.events().map_err(|error| error.to_string())?;
             println!(
@@ -218,6 +607,23 @@ fn main() -> ExitCode {
             Ok(())
         }),
         Action::Analyze(job) => worker(JobAction::Analyze, job, false),
+        Action::AssembleGreeting {
+            job,
+            spec,
+            approve,
+            revision,
+            source_sha256,
+            spec_sha256,
+        } => inspect(&job, |store| {
+            let result = store
+                .assemble_greeting(&spec, approve, revision, &source_sha256, &spec_sha256)
+                .map_err(|e| e.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }),
         Action::Draft(job) => worker(JobAction::Draft, job, false),
         Action::Verify(review) => worker(JobAction::Verify, review.job, review.approve),
         Action::Export(review) => worker(JobAction::Export, review.job, review.approve),
@@ -237,19 +643,71 @@ fn inspect(
     Ok(ExitCode::SUCCESS)
 }
 
-fn validate(path: &std::path::Path, kind: ContractKind) -> Result<ExitCode, String> {
-    match kind {
-        ContractKind::Job => {
-            let job = JobManifest::read(path).map_err(|error| error.to_string())?;
-            println!("Valid job {}", job.id());
+fn validate(path: &std::path::Path, kind: ContractKind, json: bool) -> Result<ExitCode, String> {
+    let (kind, result) = match kind {
+        ContractKind::Job => (
+            "job",
+            JobManifest::read(path).map(|job| format!("Valid job {}", job.id())),
+        ),
+        ContractKind::Behavior => (
+            "behavior",
+            BehaviorContract::read(path).map(|contract| {
+                format!(
+                    "Valid behavior contract / {} evidence entries",
+                    contract.evidence().len()
+                )
+            }),
+        ),
+        ContractKind::AppSpec => (
+            "app-spec",
+            AppSpec::read(path).map(|_| "Valid proposed AppSpec".into()),
+        ),
+        ContractKind::WorkerOutcome => (
+            "worker-outcome",
+            WorkerOutcome::read(path).map(|_| "Valid draft worker outcome".into()),
+        ),
+    };
+    if json {
+        let valid = result.is_ok();
+        let diagnostics: Vec<_> = result
+            .err()
+            .map(|error| error.diagnostic())
+            .into_iter()
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "version": "1",
+                "kind": kind,
+                "valid": valid,
+                "diagnostics": diagnostics,
+            })
+        );
+        return Ok(if valid {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
+    }
+    println!("{}", result.map_err(|error| error.to_string())?);
+    Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod launcher_tests {
+    #[test]
+    fn worker_launcher_preserves_isolated_utf8_and_windows_313_selection() {
+        let cmd = super::python_worker_command();
+        let args = cmd.get_args().collect::<Vec<_>>();
+        #[cfg(windows)]
+        {
+            assert_eq!(cmd.get_program(), "py");
+            assert_eq!(args, ["-3.13", "-I", "-X", "utf8"]);
         }
-        ContractKind::Behavior => {
-            let contract = BehaviorContract::read(path).map_err(|error| error.to_string())?;
-            println!(
-                "Valid behavior contract / {} evidence entries",
-                contract.evidence().len()
-            );
+        #[cfg(not(windows))]
+        {
+            assert_eq!(cmd.get_program(), "python3");
+            assert_eq!(args, ["-I", "-X", "utf8"]);
         }
     }
-    Ok(ExitCode::SUCCESS)
 }

@@ -72,11 +72,30 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [ ] Akshay: address consumer review feedback before dependent integration.
 - [ ] Akshay: plan diagnostics, cancellation and bounded recovery against the milestone gates.
 
+- [x] Akshay: add opt-in versioned JSON diagnostics for native contract validation.
+- [x] Akshay: expose a read-only recovery plan from the committed journal and output observations.
+- [x] Akshay: classify worker launch, exit and rejected-report failures without recording raw worker output.
+- [x] Akshay: publish a draft worker outcome contract and validate it in Rust without running a worker.
+- [x] Akshay: add the offline CLI acceptance gate for outcome non-promotion, lock preservation and input integrity.
+- [ ] Akshay: review and negotiate the worker outcome protocol before wiring it into runtime handling.
+- [ ] Akshay: implement bounded retry and cancellation only after process and artifact boundaries are verifiable.
+
+- [x] Akshay: summarize prior timing samples against a verified job via native read-only benchmark-report.
+
+- [x] Akshay: provide revision-tagged committed behavior review data through native review-plan.
+
+- [x] Akshay: expose a read-only attempt-budget inspection with committed starts and exhaustion; runtime enforcement remains pending.
+- [x] Akshay: publish a proposed AppSpec v1 fixture, validation and inventory-bound read-only module planning; general approval and producer/Studio integration remain pending; exact approved greeting source assembly is implemented separately.
+- [x] Akshay: prepare proposed inventory-v2 field decisions and job-stop table in [the local core review packet](docs/akshay-core-review-2026-12-22.md); consumer agreement remains pending.
+- [x] Akshay: add a pure command-construction test preserving Windows Python 3.13 launcher selection.
+- [x] Akshay: record Apache 2.0 selection and user-reported team agreement; canonical local LICENSE added, third-party/fixture provenance and release HOLD unchanged.
+
 ## Teammate queue
 
 - [x] Rudraraj: add a supported string-function fixture and an unsupported-input case, with pipeline tests. (commit 68fb0cc: swap_args and keyword_arg fixtures, SyntaxWarning rejection, tests in test_pipeline.py and test_worker.py)
 - [x] Rehan: check the expected greeting output in Studio and add a fixture-based viewer check (`verification/studio.cjs`, reads `schemas/contract.json`; pending review).
-- [ ] Akshay: select a repository license and record the release decision after independent review.
+- [x] Akshay: select the repository license (Apache 2.0; repository LICENSE).
+- [ ] Akshay: record the release decision after independent review and verify third-party/fixture provenance.
 
 ## Rudraraj next
 
@@ -98,3 +117,6 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 
 The dated `handoffs/` bundle remains a historical snapshot. Develop against the
 repository root and use the current maintainer and TODO files for handover.
+
+## Core continuation checkpoint (main integration; not a release)
+See [Akshay core V1.0 matrix](docs/akshay-v1-core-matrix-2026-12-22.md) for implemented and outstanding gates. Local exact fixture assembly, evidence stores, scoped bundle import/assembly, compatibility comparator, experiment proposals and source-only package implemented; actual lock-aware execution, independent team fixtures and version release acceptance remain open. Do not mark formal release gates complete.

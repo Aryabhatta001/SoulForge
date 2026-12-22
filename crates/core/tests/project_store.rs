@@ -612,3 +612,42 @@ fn state_machine_covers_every_stage_action_pair() {
         }
     }
 }
+
+#[test]
+fn recovery_plan_reports_latest_failure_without_promoting_outputs() {
+    use soulforge_core::store::{RecoveryRecommendation, UncommittedOutput};
+
+    let fixture = Fixture::new();
+    fixture.analyze(); // writes a controlled analysis fixture; no worker is launched
+    let store = fixture.store();
+    let before = store.recovery_plan().unwrap();
+    assert_eq!(before.state, JobState::Analyzed);
+    assert!(before.uncommitted_outputs.is_empty());
+
+    let writer = store.writer().unwrap();
+    writer.start(JobAction::Draft).unwrap();
+    writer.fail(JobAction::Draft, "controlled failure").unwrap();
+    drop(writer);
+    let failed = store.recovery_plan().unwrap();
+    assert_eq!(failed.state, JobState::Analyzed);
+    assert_eq!(failed.recommendation, RecoveryRecommendation::ReviewFailure);
+    assert_eq!(
+        failed.recorded_failure.unwrap().message,
+        "controlled failure"
+    );
+
+    fs::create_dir(fixture.output().join("draft")).unwrap();
+    fs::write(fixture.output().join("verified.zip"), b"not verified").unwrap();
+    let occupied = store.recovery_plan().unwrap();
+    assert_eq!(occupied.state, JobState::Analyzed);
+    assert_eq!(occupied.recommendation, RecoveryRecommendation::UseFreshJob);
+    assert_eq!(
+        occupied.uncommitted_outputs,
+        [
+            UncommittedOutput::DraftDirectory,
+            UncommittedOutput::Archive
+        ]
+    );
+    assert_eq!(occupied.recorded_failure.unwrap().action, JobAction::Draft);
+    assert_eq!(store.events().unwrap().len() as u64, occupied.revision);
+}

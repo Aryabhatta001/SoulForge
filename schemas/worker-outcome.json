@@ -1,0 +1,15 @@
+{
+  "version": "1",
+  "job_id": "demo",
+  "run_id": "102030405060708090a0b0c0d0e0f0a1",
+  "action": "draft",
+  "outcome": {
+    "status": "failed",
+    "diagnostic": {
+      "code": "unsupported_source",
+      "line": 1
+    },
+    "output": "none",
+    "retryability": "not_retryable"
+  }
+}

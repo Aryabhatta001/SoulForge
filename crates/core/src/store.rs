@@ -13,6 +13,31 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+mod assembly;
+pub use assembly::NativeAssembly;
+mod attempt;
+mod benchmark;
+mod bundle;
+mod bundle_assembly;
+mod bundle_package;
+pub use bundle::{BundleReceipt, bundle_graph, bundle_status, import_bundle};
+pub use bundle_assembly::{BundleApproval, assemble_bundle_greeting, bundle_candidate_status};
+pub use bundle_package::{bundle_package, bundle_package_plan, bundle_package_status};
+mod experience;
+mod experiment;
+pub use experience::ExperienceReport;
+pub use experiment::ExperimentReport;
+mod recovery;
+mod resource;
+pub use resource::ResourceReport;
+mod review;
+mod spec;
+pub use attempt::AttemptPlan;
+pub use benchmark::{BenchmarkReport, ImplementationTiming, TimingSummary};
+pub use recovery::{RecordedFailure, RecoveryPlan, RecoveryRecommendation, UncommittedOutput};
+pub use review::ReviewPlan;
+pub use spec::SpecPlan;
+
 pub const MAX_EVENTS: usize = 512;
 const MAX_RECORD_BYTES: usize = 32_000_000;
 const MAX_JOURNAL_BYTES: usize = 64_000_000;
@@ -162,6 +187,11 @@ impl JobStore {
                 if ir.is_none() {
                     return Err(invalid("existing draft has no matching analysis"));
                 }
+                if assembly::is_native_cargo(&store.artifact_bytes(ArtifactKind::Cargo)?) {
+                    return Err(invalid(
+                        "native-marked draft cannot be adopted; use its original tracked job",
+                    ));
+                }
                 artifacts.extend(store.draft_artifacts(&source)?);
                 state = JobState::Drafted;
             }
@@ -263,11 +293,15 @@ impl JobStore {
             return Err(invalid("imported source changed; use a fresh job ID"));
         }
         for artifact in &project.artifacts {
-            if snapshot(artifact.kind, &self.artifact_bytes(artifact.kind)?) != *artifact {
+            let bytes = self.artifact_bytes(artifact.kind)?;
+            if snapshot(artifact.kind, &bytes) != *artifact {
                 return Err(invalid(format!(
                     "recorded artifact changed: {}",
                     artifact.kind.path()
                 )));
+            }
+            if artifact.kind == ArtifactKind::Cargo {
+                self.check_native_history(project, &bytes)?;
             }
         }
         Ok(())
@@ -297,6 +331,7 @@ impl JobStore {
                 "draft contract does not match source and Rust bytes",
             ));
         }
+        self.check_native_candidate(source, &cargo, &rust)?;
         Ok(vec![
             snapshot(ArtifactKind::Rust, &rust),
             snapshot(ArtifactKind::Cargo, &cargo),
@@ -414,6 +449,19 @@ impl JobWriter {
         if project.active_action.is_some() {
             return Err(invalid(
                 "job has an unfinished action; inspect events and use a fresh job ID",
+            ));
+        }
+        // The legacy worker has no negotiated lock-aware native-assembly
+        // verification/export protocol. Refuse before recording a start.
+        if matches!(action, JobAction::Verify | JobAction::Export)
+            && project
+                .artifacts
+                .iter()
+                .any(|a| a.kind == ArtifactKind::Cargo)
+            && assembly::is_native_cargo(&self.store.artifact_bytes(ArtifactKind::Cargo)?)
+        {
+            return Err(invalid(
+                "native draft requires reviewed lock-aware verification/export integration; legacy worker is not authorized for it",
             ));
         }
         if project.revision as usize + 2 > MAX_EVENTS {

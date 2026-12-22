@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use soulforge_core::contracts::{
-    BehaviorContract, JobManifest, MAX_CONTRACT_BYTES, MAX_MANIFEST_BYTES,
+    BehaviorContract, ContractDiagnosticCode, JobManifest, MAX_CONTRACT_BYTES, MAX_MANIFEST_BYTES,
 };
 use std::path::Path;
 
@@ -190,4 +190,26 @@ fn file_reads_reject_symlinks() {
     let result = JobManifest::read(&path);
     std::fs::remove_file(path).unwrap();
     assert!(result.unwrap_err().to_string().contains("regular file"));
+}
+
+#[test]
+fn diagnostics_classify_read_syntax_and_contract_errors() {
+    let empty = tempfile::tempdir().unwrap();
+    let missing = JobManifest::read(&empty.path().join("missing.json"))
+        .unwrap_err()
+        .diagnostic();
+    assert_eq!(missing.code, ContractDiagnosticCode::ReadFailed);
+    assert_eq!((missing.line, missing.column), (None, None));
+
+    let malformed = JobManifest::from_json(b"{\n  ?}").unwrap_err().diagnostic();
+    assert_eq!(malformed.code, ContractDiagnosticCode::InvalidJson);
+    assert_eq!((malformed.line, malformed.column), (Some(2), Some(3)));
+
+    let bad_shape = JobManifest::from_json(b"{}").unwrap_err().diagnostic();
+    assert_eq!(bad_shape.code, ContractDiagnosticCode::InvalidContract);
+    assert!(bad_shape.message.contains("missing field"));
+
+    let bad_id = JobManifest::new("").unwrap_err().diagnostic();
+    assert_eq!(bad_id.code, ContractDiagnosticCode::InvalidContract);
+    assert_eq!((bad_id.line, bad_id.column), (None, None));
 }

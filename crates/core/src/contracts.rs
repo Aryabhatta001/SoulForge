@@ -2,6 +2,20 @@
 use serde::{Deserialize, Serialize};
 use std::{fmt, fs, io, io::Read, path::Path};
 
+mod compatibility;
+pub use compatibility::compare_observations;
+mod graph;
+pub(crate) use graph::path_label;
+pub use graph::{GraphPlan, adapter_registry, graph_plan};
+mod app_spec;
+pub use app_spec::{AppSpec, MAX_APP_SPEC_BYTES, ProposedBehavior, ProposedModule};
+mod worker_outcome;
+pub use worker_outcome::{
+    CancellationAcknowledgement, CompletedOutput, MAX_WORKER_OUTCOME_BYTES, ResidualOutput,
+    WorkerOutcome, WorkerOutcomeCode, WorkerOutcomeDiagnostic, WorkerOutcomeResult,
+    WorkerRetryability,
+};
+
 pub const MAX_MANIFEST_BYTES: usize = 4096;
 pub const MAX_CONTRACT_BYTES: usize = 1024 * 1024;
 
@@ -10,6 +24,55 @@ pub enum ContractError {
     Io(io::Error),
     Json(serde_json::Error),
     Invalid(&'static str),
+}
+
+/// Machine-readable classification for a contract validation failure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ContractDiagnosticCode {
+    ReadFailed,
+    InvalidJson,
+    InvalidContract,
+}
+
+/// A validation diagnostic, not a verification or approval report.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ContractDiagnostic {
+    pub code: ContractDiagnosticCode,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub column: Option<usize>,
+}
+
+impl ContractError {
+    pub fn diagnostic(&self) -> ContractDiagnostic {
+        use serde_json::error::Category;
+
+        let (code, line, column) = match self {
+            Self::Io(_) => (ContractDiagnosticCode::ReadFailed, None, None),
+            Self::Invalid(_) => (ContractDiagnosticCode::InvalidContract, None, None),
+            Self::Json(error) => {
+                let code = match error.classify() {
+                    Category::Io => ContractDiagnosticCode::ReadFailed,
+                    Category::Syntax | Category::Eof => ContractDiagnosticCode::InvalidJson,
+                    Category::Data => ContractDiagnosticCode::InvalidContract,
+                };
+                (
+                    code,
+                    (error.line() > 0).then_some(error.line()),
+                    (error.column() > 0).then_some(error.column()),
+                )
+            }
+        };
+        ContractDiagnostic {
+            code,
+            message: self.to_string(),
+            line,
+            column,
+        }
+    }
 }
 
 impl fmt::Display for ContractError {

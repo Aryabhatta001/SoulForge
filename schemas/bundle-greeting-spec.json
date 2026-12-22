@@ -1,0 +1,51 @@
+{
+  "version": "1",
+  "bundle_id": "greeting",
+  "source_language": "python",
+  "target": "rust-cli",
+  "behaviors": [
+    {
+      "id": "greeting",
+      "inputs": [
+        "Fixed name SoulForge"
+      ],
+      "outputs": [
+        "Hello, SoulForge! newline"
+      ],
+      "errors": [],
+      "side_effects": [
+        "stdout"
+      ],
+      "evidence": [
+        {
+          "path": "greetings.py",
+          "lines": [
+            1,
+            2
+          ]
+        },
+        {
+          "path": "main.py",
+          "lines": [
+            1,
+            4
+          ]
+        }
+      ],
+      "tests": [
+        "greeting_stdout"
+      ]
+    }
+  ],
+  "unknowns": [
+    "Only the fixed invocation is in scope"
+  ],
+  "modules": [
+    {
+      "name": "main",
+      "behavior_ids": [
+        "greeting"
+      ]
+    }
+  ]
+}

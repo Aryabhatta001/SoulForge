@@ -71,16 +71,26 @@ Only the default `workspace/` is ignored by Git.
 
 ```powershell
 .\target\debug\soulforge.exe status demo --json
+.\target\debug\soulforge.exe recovery-plan demo
 .\target\debug\soulforge.exe events demo
 .\target\debug\soulforge.exe ir demo
 ```
 
 Status replays the saved events and checks input/artifact integrity. Failures
-retain the last completed state. Records live under
+retain the last completed state. `recovery-plan` reports unfinished actions,
+recorded failure, observed lock presence and uncommitted output as read-only
+JSON. It never clears a lock, restarts a job or treats an uncommitted output
+as a successful result. Records live under
 `workspace/projects/job-demo/.soulforge/events/`; keep that directory with the job.
 Use `track ID` to adopt an older untracked job. Adoption validates static artifacts
 and does not infer verification from an existing archive. See the
 [storage and interruption notes](docs/days-3-7.md#storage-and-state).
+
+Additional draft read-only commands (not worker lifecycle authority):
+- [attempt-plan](docs/attempt-plan.md) counts prior starts and inspection-budget exhaustion.
+- [spec-plan](docs/app-spec-plan.md) validates a proposed AppSpec and binds a logical module plan to committed inventory and source.
+- [Akshay core review packet](docs/akshay-core-review-2026-12-22.md) records proposed inventory decisions, job-stop planning and release HOLD.
+
 
 ## Verify and export
 
@@ -113,10 +123,33 @@ they are not performance benchmarks.
 | --- | --- | --- |
 | Analysis job, version 1 | [Job schema](schemas/job.schema.json) | [Valid job](schemas/example.json), [invalid path](schemas/invalid.json) |
 | Behavior contract, version 1 draft | [Behavior schema](schemas/contract.schema.json) | [Greeting contract](schemas/contract.json) |
+| Worker outcome, version 1 draft | [Worker outcome schema](schemas/worker-outcome.schema.json) | [Worker failure fixture](schemas/worker-outcome.json) |
 
 Use `validate FILE` for a job manifest or `validate FILE --kind behavior` for a
 behavior contract. Validation checks format and evidence consistency. It does
 not execute source or establish that verification or human approval occurred.
+
+Use `validate FILE --json` when another tool needs a machine-readable result:
+
+```powershell
+.\target\debug\soulforge.exe validate schemas/example.json --json
+```
+
+```json
+{"version":"1","kind":"job","valid":true,"diagnostics":[]}
+```
+
+A validation failure still exits with status 1 and returns `valid: false` with
+one diagnostic. The diagnostic code is `read_failed`, `invalid_json`, or
+`invalid_contract`; `message` is human-readable, and `line`/`column` appear only
+when the parser provides a location. In JSON mode the validation report goes
+to stdout, with no additional human-readable validation output. Command-line
+argument errors still use the normal CLI error format.
+
+The [draft worker outcome protocol](docs/worker-outcome.md) can be checked
+locally with `validate FILE --kind worker-outcome`. No live worker emits that
+report yet. The validator does not authorize completion, cancellation, or
+retry.
 
 Analysis accepts a single UTF-8 Python file up to 1 MiB. Translation accepts up
 to 16 KiB without encoding declarations. The supported subset includes strings,
@@ -169,6 +202,8 @@ bundle is a historical snapshot; current development happens at the repository r
 
 ## License
 
-A repository license has not yet been selected. The greeting fixture was written
+This repository includes the selected Apache License 2.0 for project source. Fixture and third-party provenance remain separate release gates. The greeting fixture was written
 for this project without external source. See the [workspace design](docs/adr/0001-workspace.md)
 and [roadmap](docs/roadmap.md) for architecture and planned work.
+
+Akshay core milestone matrix: [roadmap implementation and remaining gates](docs/akshay-v1-core-matrix-2026-12-22.md). Exact approved greeting source assembly, bounded supplied resource and lesson evidence, multi-file source bundles, observation comparison and reproducible source-only package are local checkpoints, not a released V1.0.

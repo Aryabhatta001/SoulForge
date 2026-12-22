@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SoulForge Draft Worker Outcome V1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "job_id",
+    "run_id",
+    "action",
+    "outcome"
+  ],
+  "properties": {
+    "version": {
+      "const": "1"
+    },
+    "job_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,47}(?![\\s\\S])",
+      "minLength": 1,
+      "maxLength": 48
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "minLength": 32,
+      "maxLength": 32
+    },
+    "action": {
+      "enum": [
+        "analyze",
+        "draft",
+        "verify",
+        "export"
+      ]
+    },
+    "outcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "output"
+          ],
+          "properties": {
+            "status": {
+              "const": "completed"
+            },
+            "output": {
+              "enum": [
+                "artifact_candidate",
+                "verification_report"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "diagnostic",
+            "output",
+            "retryability"
+          ],
+          "properties": {
+            "status": {
+              "const": "failed"
+            },
+            "diagnostic": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "enum": [
+                    "unsupported_source",
+                    "invalid_input",
+                    "runner_unavailable",
+                    "compile_failed",
+                    "behavior_mismatch",
+                    "timed_out",
+                    "internal"
+                  ]
+                },
+                "line": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 4294967295
+                }
+              }
+            },
+            "output": {
+              "enum": [
+                "none",
+                "partial",
+                "unknown"
+              ]
+            },
+            "retryability": {
+              "enum": [
+                "not_retryable",
+                "after_review",
+                "unknown"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "request_id",
+            "acknowledgement",
+            "output"
+          ],
+          "properties": {
+            "status": {
+              "const": "cancelled"
+            },
+            "request_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "minLength": 32,
+              "maxLength": 32
+            },
+            "acknowledgement": {
+              "const": "owned_children_stopped"
+            },
+            "output": {
+              "enum": [
+                "none",
+                "partial",
+                "unknown"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "verify"
+            ]
+          },
+          "outcome": {
+            "properties": {
+              "status": {
+                "const": "completed"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "outcome": {
+            "properties": {
+              "output": {
+                "const": "verification_report"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "analyze",
+              "draft",
+              "export"
+            ]
+          },
+          "outcome": {
+            "properties": {
+              "status": {
+                "const": "completed"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "outcome": {
+            "properties": {
+              "output": {
+                "const": "artifact_candidate"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

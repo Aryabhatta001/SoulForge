@@ -1,0 +1,17 @@
+{
+  "version": "1",
+  "bundle_id": "greeting",
+  "entry": "main.py",
+  "files": [
+    {
+      "path": "greetings.py",
+      "sha256": "aeefca174b3643a42d7b218c35787db65a94a3645161ba840a518c962f9c1d54",
+      "bytes": 45
+    },
+    {
+      "path": "main.py",
+      "sha256": "686de70cd4d82074ae45bd71952d9c14f8e9d68b28b0d391bdc9d6417c28c3b3",
+      "bytes": 85
+    }
+  ]
+}

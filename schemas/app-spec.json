@@ -1,0 +1,42 @@
+{
+  "version": "1",
+  "job_id": "demo",
+  "source_sha256": "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5",
+  "source_language": "python",
+  "target": "rust-cli",
+  "behaviors": [
+    {
+      "id": "greet",
+      "inputs": [
+        "Fixed name SoulForge from the entrypoint"
+      ],
+      "outputs": [
+        "Hello, SoulForge! followed by newline"
+      ],
+      "errors": [],
+      "side_effects": [
+        "stdout"
+      ],
+      "evidence_lines": [
+        1,
+        2,
+        5,
+        6
+      ],
+      "tests": [
+        "greeting_stdout"
+      ]
+    }
+  ],
+  "unknowns": [
+    "Only the declared fixed invocation is in scope"
+  ],
+  "modules": [
+    {
+      "name": "main",
+      "behavior_ids": [
+        "greet"
+      ]
+    }
+  ]
+}
