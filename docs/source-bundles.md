@@ -44,4 +44,6 @@ cannot be overwritten; interruptions are not auto retried or promoted.
 This is a separate bundle state, not v1 job Draft/Verified, and does not run
 Cargo, Python, the Rust source or Docker. The declared behavior is not verified.
 Actual supported multi-file reconstruction, producer/Studio integration,
-locked runner and export require team-reviewed scope and independent fixtures.
+general locked runner and export require team-reviewed scope and independent fixtures.
+The separate [fixture-only runner](native-fixture-runner.md) builds and checks
+this exact fixture against fixed stdout without changing bundle or v1 job state.

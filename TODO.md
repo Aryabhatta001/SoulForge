@@ -119,4 +119,4 @@ The dated `handoffs/` bundle remains a historical snapshot. Develop against the
 repository root and use the current maintainer and TODO files for handover.
 
 ## Core continuation checkpoint (main integration; not a release)
-See [Akshay core V1.0 matrix](docs/akshay-v1-core-matrix-2026-12-22.md) for implemented and outstanding gates. Local exact fixture assembly, evidence stores, scoped bundle import/assembly, compatibility comparator, experiment proposals and source-only package implemented; actual lock-aware execution, independent team fixtures and version release acceptance remain open. Do not mark formal release gates complete.
+See [Akshay core V1.0 matrix](docs/akshay-v1-core-matrix-2026-12-22.md) for implemented and outstanding gates. Local exact fixture assembly, evidence stores, scoped bundle import/assembly, compatibility comparator, experiment proposals and source-only package implemented; the exact two-module lock-aware Linux fixture runner has passed, but v1 lock-aware Verify/Export, original Python parity, general adapters, independent team fixtures and version release acceptance remain open. Do not mark formal release gates complete.

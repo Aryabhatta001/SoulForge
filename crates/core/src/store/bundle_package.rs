@@ -38,6 +38,14 @@ pub struct SourcePackagePlan {
     manifest_sha256: String,
     manifest: Manifest,
 }
+impl SourcePackagePlan {
+    pub(super) fn manifest_sha256(&self) -> &str {
+        &self.manifest_sha256
+    }
+    pub(super) fn candidate_receipt_sha256(&self) -> &str {
+        &self.manifest.candidate_receipt_sha256
+    }
+}
 type Captured = Vec<(&'static str, Vec<u8>)>;
 fn capture(workspace: &Path, id: &str) -> io::Result<(SourcePackagePlan, Captured)> {
     let source = bundle_status(workspace, id)?;

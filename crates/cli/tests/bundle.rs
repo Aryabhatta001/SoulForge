@@ -265,6 +265,87 @@ fn exact_approved_multifile_bundle_assembles_fixed_unverified_candidate_once() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(serde_json::from_slice::<Value>(&out.stdout).unwrap(), plan);
     assert!(package.join("candidate/files/src/main.rs").is_file());
+    let run_path = workspace.join("bundles/bundle-greeting/fixture-run");
+    let plan_output = cli(
+        root,
+        &["fixture-plan", "greeting", "--workspace", "workspace"],
+    );
+    assert!(plan_output.status.success(), "{plan_output:?}");
+    let fixture_plan: Value = serde_json::from_slice(&plan_output.stdout).unwrap();
+    assert_eq!(
+        fixture_plan["plan"]["package_manifest_sha256"],
+        plan["manifest_sha256"]
+    );
+    assert_eq!(
+        fixture_plan["plan"]["expected_stdout_sha256"],
+        sha256(b"Hello, SoulForge!\n")
+    );
+    assert!(!run_path.exists());
+    let fingerprint = fixture_plan["plan_sha256"].as_str().unwrap();
+    let run_args = [
+        "verify-fixture",
+        "greeting",
+        "--workspace",
+        "workspace",
+        "--plan-sha256",
+        fingerprint,
+    ];
+    assert!(!cli(root, &run_args).status.success());
+    assert!(!run_path.exists());
+    assert!(
+        !cli(
+            root,
+            &[
+                "verify-fixture",
+                "greeting",
+                "--workspace",
+                "workspace",
+                "--plan-sha256",
+                &"0".repeat(64),
+                "--approve"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert!(!run_path.exists());
+    assert!(
+        !cli(
+            root,
+            &["fixture-status", "greeting", "--workspace", "workspace"]
+        )
+        .status
+        .success()
+    );
+    if std::env::var("SOULFORGE_NATIVE_FIXTURE_TEST").as_deref() == Ok("1") {
+        let mut approved = run_args.to_vec();
+        approved.push("--approve");
+        let run = cli(root, &approved);
+        assert!(run.status.success(), "{run:?}");
+        let evidence: Value = serde_json::from_slice(&run.stdout).unwrap();
+        assert_eq!(evidence["state"], "fixture_output_matched");
+        assert_eq!(
+            evidence["stdout_sha256"],
+            fixture_plan["plan"]["expected_stdout_sha256"]
+        );
+        assert_eq!(evidence["plan_sha256"], fixture_plan["plan_sha256"]);
+        assert_eq!(evidence["artifact_sha256"].as_str().unwrap().len(), 64);
+        assert_eq!(evidence["exit_code"], 0);
+        let status = cli(
+            root,
+            &["fixture-status", "greeting", "--workspace", "workspace"],
+        );
+        assert!(status.status.success(), "{status:?}");
+        assert_eq!(
+            serde_json::from_slice::<Value>(&status.stdout).unwrap(),
+            evidence
+        );
+        assert!(!workspace.join("projects/job-greeting").exists());
+        println!(
+            "FIXTURE_RESULT {}",
+            serde_json::to_string(&evidence).unwrap()
+        );
+    }
     fs::write(candidate.join("files/Cargo.lock"), b"# edited lock\n").unwrap();
     assert!(
         !cli(

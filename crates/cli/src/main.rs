@@ -145,6 +145,28 @@ enum Action {
         #[arg(long, default_value = "workspace")]
         workspace: PathBuf,
     },
+    /// Read-only approval plan for exact project-authored native bundle fixture
+    FixturePlan {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+    },
+    /// Build and compare only the approved exact native fixture in pinned local Docker
+    VerifyFixture {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        plan_sha256: String,
+    },
+    /// Inspect committed fixture-only result; never launches Docker
+    FixtureStatus {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+    },
     /// Inspect a logical module graph and compare exact caller-supplied dependency locks
     GraphPlan { graph: PathBuf },
     /// Compare bounded supplied typed observations without invoking either program
@@ -428,6 +450,9 @@ fn main() -> ExitCode {
         Action::BundlePackagePlan {id,workspace} => soulforge_core::store::bundle_package_plan(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
         Action::BundlePackage {id,workspace,approve,manifest_sha256} => soulforge_core::store::bundle_package(&workspace,&id,approve,&manifest_sha256).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
         Action::BundlePackageStatus {id,workspace} => soulforge_core::store::bundle_package_status(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::FixturePlan {id,workspace} => soulforge_core::store::fixture_plan(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::VerifyFixture {id,workspace,approve,plan_sha256} => soulforge_core::store::verify_fixture(&workspace,&id,approve,&plan_sha256).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::FixtureStatus {id,workspace} => soulforge_core::store::fixture_status(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
         Action::GraphPlan {graph} => soulforge_core::contracts::graph_plan(&graph)
             .map_err(|e| e.to_string())
             .and_then(|plan| serde_json::to_string_pretty(&plan).map_err(|e| e.to_string()))

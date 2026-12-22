@@ -25,8 +25,10 @@ pub use bundle_assembly::{BundleApproval, assemble_bundle_greeting, bundle_candi
 pub use bundle_package::{bundle_package, bundle_package_plan, bundle_package_status};
 mod experience;
 mod experiment;
+mod fixture_runner;
 pub use experience::ExperienceReport;
 pub use experiment::ExperimentReport;
+pub use fixture_runner::{fixture_plan, fixture_status, verify_fixture};
 mod recovery;
 mod resource;
 pub use resource::ResourceReport;

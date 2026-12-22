@@ -206,4 +206,4 @@ This repository includes the selected Apache License 2.0 for project source. Fix
 for this project without external source. See the [workspace design](docs/adr/0001-workspace.md)
 and [roadmap](docs/roadmap.md) for architecture and planned work.
 
-Akshay core milestone matrix: [roadmap implementation and remaining gates](docs/akshay-v1-core-matrix-2026-12-22.md). Exact approved greeting source assembly, bounded supplied resource and lesson evidence, multi-file source bundles, observation comparison and reproducible source-only package are local checkpoints, not a released V1.0.
+Akshay core milestone matrix: [roadmap implementation and remaining gates](docs/akshay-v1-core-matrix-2026-12-22.md). Exact approved greeting source assembly, bounded supplied resource and lesson evidence, multi-file source bundles, observation comparison and reproducible source-only package are core checkpoints, not a released V1.0. The separate [fixture-only runner](docs/native-fixture-runner.md) builds the exact two-module Rust greeting with its lock in a pinned, isolated Docker image and matches fixed expected stdout; it does not promote the v1 job or execute arbitrary source.
