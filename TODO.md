@@ -92,9 +92,9 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [ ] Rudraraj: close the local test gap (confirm Python 3.13, build the CLI, repeat the native lifecycle test) or send Akshay the exact blocker.
 - [ ] Rudraraj: check inventory compatibility on one permitted fixture and list the fields Rust and Studio still need to review.
 - [ ] Rudraraj: prepare repair evidence (swap_args supported, keyword_arg rejected) and propose a stopping rule for repeated diagnostics.
-- [ ] Rehan: finish the Studio viewer review of the greeting contract and request a teammate review (verification/evidence/01-studio-greeting-review.md).
-- [ ] Rehan: cross-check one job end to end between CLI and Studio (verification/evidence/02-cli-studio-crosscheck.md).
-- [ ] Rehan: collect independent release evidence for the greeting fixture and send Akshay a verification report (verification/evidence/03-release-evidence.md).
+- [x] Rehan: finish the Studio viewer review of the greeting contract and request a teammate review (verification/evidence/01-studio-greeting-review.md).
+- [x] Rehan: cross-check one job end to end between CLI and Studio (verification/evidence/02-cli-studio-crosscheck.md).
+- [x] Rehan: collect independent release evidence for the greeting fixture and send Akshay a verification report (verification/evidence/03-release-evidence.md).
 
 The dated `handoffs/` bundle remains a historical snapshot. Develop against the
 repository root and use the current maintainer and TODO files for handover.
