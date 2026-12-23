@@ -137,6 +137,16 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [x] Offline Python verification runner: runs all 21 standalone Python suites (`verification/run_python_checks.py`, 21/21 passed in 9.45s on Python 3.12.10; commit `ca98b32`; excludes `test_cli.py`, which requires `py -3.13`).
 - [ ] Still open (real fixtures/measurements, hardening, and release gates): 0.2.1 measured memory optimization pilot, 0.5.2 advanced resource optimization pilot, 0.6 authorized binary research fixture, 0.9 full hardening audit, 0.9.2 RC freeze, 1.0 Windows release decision, and Python 3.13 + live Docker verification on this host.
 
+## Rehan Studio and verification progress (not release approval)
+
+- [x] Rehan: display `version`, `target`, and `stderr` (`""` when empty, `"not provided"` when absent) in Studio's behavior-contract view with regression checks (`studio/index.html`, `verification/studio.cjs`; commit `6669b0b`; pending review).
+- [x] Rehan: add read-only `worker_outcome_inspection` Studio mock (`authority: none`, distinct committed state vs. reported outcome, match-error lines, no action buttons) with 4 synthetic fixtures under `verification/fixtures/studio/` and regression checks (`verification/studio.cjs`; commit `6669b0b`; pending review).
+- [x] Rehan: record fixture provenance, SHA-256 hashes, git authors, and test references in `verification/fixtures/README.md` (commit `8f62a2a`; license/origin confirmation pending from owners).
+- [x] Rehan: record independent reproduction of commit `e1d4fd7` (`verification/evidence/04-reproduction-e1d4fd7.md`: 81 Rust tests, `fmt`, `clippy`, non-Docker Python and Studio passed; Docker daemon unavailable and `gh` unauthenticated in that run).
+- [x] Rehan: draft inventory v2 consumer review with static `studio/index.html` rejection trace and wrapper-naming question (`verification/evidence/08-inventory-v2-consumer-review.md`; commit `8f62a2a`).
+- [ ] Rehan: confirm the draft 11-field table in `verification/evidence/08-inventory-v2-consumer-review.md` and paste the actual browser status message after loading `intelligence/proposals/inventory-v2.example.json` in `studio/index.html`.
+- [ ] Rehan: follow up on owner provenance/license confirmations listed in `verification/fixtures/README.md` (Rudraraj and Akshay) and confirm the 4 synthetic `verification/fixtures/studio/*.json` files.
+
 The dated `handoffs/` bundle remains a historical snapshot. Develop against the
 repository root and use the current maintainer and TODO files for handover.
 
