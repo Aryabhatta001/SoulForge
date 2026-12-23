@@ -26,5 +26,13 @@ or configured branch protection from this file.
 Akshay records release decisions after the required validation and review.
 Akshay selected Apache License 2.0 for the project source and reported team agreement on 22 December 2026. The canonical [local LICENSE](LICENSE) does not establish third-party or fixture rights. Reconcile provenance and independent review before release; publication of a review candidate is not formal release approval.
 
+## Current integration checkpoint (23 December 2026)
+
+- **Akshay:** [published reviewed core checkpoint](https://github.com/Aryabhatta001/SoulForge/commit/31c7c451f1986f62eca5c981f00965fbe1015428) includes provisional inventory-v2 inspection, guarded static retry/capture/deadline and exact native fixture v2 sandbox/cleanup receipts. Local Rust Debug/Release 95/95 each, full Python/CLI/Studio and approved fixture checks passed. [Owner-approved exact greeting parity](docs/approved-greeting-parity-2026-12-23.md) records Akshay's reported fixture provenance and Apache 2.0 permission only.
+- **Rudraraj:** retains Python analysis and translation ownership; confirm own fixture provenance and proposed inventory/worker protocol with the other consumers.
+- **Rehan:** retains Studio and end-to-end verification ownership; confirm own fixture provenance and shared schema/CI review. Hosted [Checks run](https://github.com/Aryabhatta001/SoulForge/actions/runs/51329965769) completed successfully for core commit 31c7c45, Windows and isolated jobs; shared consumer review remains separate.
+
+Shared acceptance of inventory/AppSpec/worker outcome contracts, general process-tree recovery/cancellation/resume, additional authorized fixtures, real resource measurements, third-party provenance and release remain open. No change to assignments or implied teammate sign-off. See [README](README.md), [TODO](TODO.md) and [roadmap](docs/roadmap.md).
+
 The dated `handoffs/` source snapshot preserves the earlier team records.
 Use this file and the root CODEOWNERS for current assignments.

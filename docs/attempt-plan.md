@@ -26,3 +26,5 @@ consult this draft report.
 
 Offline ordinary CLI fixture:
 `cargo test --offline --locked -p soulforge --test protocol_acceptance`.
+
+Current implementation note: the separate [static retry gate](static-retry-2026-12-23.md) enforces a fixed three-start cap only for narrowly eligible Analyze/Draft no-child failures with exact revision/source approval. This inspection report remains read-only and never grants runtime authority. Authenticated general worker lifecycle and cancellation remain open.

@@ -1,6 +1,6 @@
 # SoulForge daily TODO
 
-Current focus: **Days 3-7 - Akshay's project/IR, events and storage**. Owners and current handles
+Current focus: **Core integration, failure-safe static worker handling and exact fixture evidence**. Owners and current handles
 are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 [roadmap](docs/roadmap.md); a finished daily task is not a release approval.
 
@@ -153,42 +153,46 @@ repository root and use the current maintainer and TODO files for handover.
 ## Core continuation checkpoint (main integration; not a release)
 See [Akshay core V1.0 matrix](docs/akshay-v1-core-matrix-2026-12-22.md) for implemented and outstanding gates. Local exact fixture assembly, evidence stores, scoped bundle import/assembly, compatibility comparator, experiment proposals and source-only package implemented; the exact two-module lock-aware Linux fixture runner has passed, and exact approved greeting Python/Rust stdout/exit parity is complete; v1 lock-aware Verify/Export, general parity/adapters, independent team fixtures and version release acceptance remain open. Do not mark formal release gates complete.
 
-## Combined main test checkpoint (23 Dec; local evidence, not release)
+## Combined main test checkpoint (23 Dec; published core, local evidence, not release)
 
 - [x] Akshay: test current combined GitHub main `652b49c` with Rust Debug/Release, all Python 3.13 suites, Studio, isolated Docker, parallel lifecycle and duplicate import cases. See [hard-test evidence](docs/combined-hard-test-2026-12-23.md).
-- [x] Akshay: locally wire all standalone Python suites into both existing CI jobs; exact runner passed in both modes.
-- [ ] Akshay / Rehan: review the unpublished CI update and verify hosted checks after authorized integration.
+- [x] Akshay: wire all 21 standalone Python suites into both existing CI jobs; exact runner passed in both modes.
+- [x] Akshay: publish reviewed core changes on main at [31c7c45](https://github.com/Aryabhatta001/SoulForge/commit/31c7c451f1986f62eca5c981f00965fbe1015428); clean commit local checks: 95/95 ordinary Rust tests each Debug and Release, fmt/Clippy/build, Python 21/21, CLI 10/10, Studio and explicit opt-in fixtures passed.
+- [x] Akshay: hosted [Checks run](https://github.com/Aryabhatta001/SoulForge/actions/runs/51329965769) completed successfully for core commit 31c7c45 (Windows and isolated jobs).
+- [ ] Akshay / Rehan: record shared CI/consumer review separately; hosted checks are not formal release acceptance.
 - [ ] Shared: inventory v2 producer works alongside native v1 IR, but the Studio consumer correctly rejects v2 until its distinct contract is approved and implemented.
 
 Existing teammate ownership and release gates remain unchanged.
 
-## Provisional inventory v2 Rust consumer (23 Dec; local only)
+## Provisional inventory v2 Rust consumer (23 Dec; published core, local evidence)
 
 - [x] Akshay: add separate read-only draft v2 inspection against tracked v1 job/source; see [consumer draft](docs/inventory-v2-inspection.md). No v1 IR or job-state change.
 - [ ] Akshay / Rudra / Rehan: review producer-consumer semantics, choose canonical wrapper, agree v2 limits/unknowns and independently validate Studio support before runtime integration. No formal contract approval or release claim.
 
-## Provisional bounded static retry (23 Dec; local only)
+## Provisional bounded static retry (23 Dec; published core, local evidence)
 
 - [x] Akshay: add explicit reviewed static no-child retry with exact source/revision and fixed three-start cap; separate spawn and wait diagnostics. See [local retry policy](docs/static-retry-2026-12-23.md).
 - [ ] Shared: review fixed policy and exact diagnostics; negotiate authenticated worker/run identity, owned process-tree termination and cancellation, true bounded recovery/resume, and residual artifact reconciliation. No general retry or release acceptance.
 
-## Bounded worker capture (23 Dec; local only)
+## Bounded worker capture (23 Dec; published core, local evidence)
 
 - [x] Akshay: bound retained Rust worker stdout/stderr to 64 KiB per stream, drain concurrently, refuse overflow and preserve unfinished journal on ambiguous capture; see [capture policy](docs/worker-capture-2026-12-23.md).
 - [ ] Shared: owned process-tree supervision, wall-time/cancellation and residual reconciliation still require negotiated protocol and evidence. No general resource-bound or release claim.
 
-## Static worker deadline (23 Dec; local only)
+## Static worker deadline (23 Dec; published core, local evidence)
 
 - [x] Akshay: enforce fixed monotonic static worker deadline, owned direct-child termination attempt, and fail-closed unfinished journal when descendants or pipe closure remain unproven. See [deadline policy](docs/static-deadline-2026-12-23.md).
 - [ ] Shared: prove process-tree termination, residual reconciliation and approved resume; Verify/Export timeout and general cancellation remain open.
 
-## Owner-approved exact greeting parity (23 Dec; local only)
+## Owner-approved exact greeting parity (23 Dec; published core, local evidence)
 
 - [x] Akshay: record owner-reported project authorship and Apache 2.0 permission for specified fixtures; execute only exact approved two-file original Python greeting in pinned local sandbox and compare with locked native Rust fixture. Both output/exit observations match; see [parity evidence](docs/approved-greeting-parity-2026-12-23.md).
 - [x] Akshay: scoped independent review of exact owner-approved greeting parity and static deadline precision passed.
 - [ ] Shared: Rudra/Rehan provenance confirmations, real matched resource evidence, additional licensed fixtures, behavior adapters, general Verify/Export and formal release review remain open.
 
-## Native fixture v2 evidence integrity (23 Dec; local only)
+## Native fixture v2 evidence integrity (23 Dec; published core, local evidence)
 
 - [x] Akshay: require actual pre-start Docker sandbox projection and bind stopped-container cleanup/absence receipt before exact native fixture success; inspect status fail-closed on missing or changed receipts. V1 evidence remains historical; new v2 approval digest required. See [native fixture runner](docs/native-fixture-runner.md).
 - [ ] Shared: general supported fixtures, verified v1 Verify/Export, independent release evidence and team acceptance remain open.
+
+Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md), [roadmap](docs/roadmap.md), [contributing checks](CONTRIBUTING.md), [security boundaries](SECURITY.md). No V1.0 release.

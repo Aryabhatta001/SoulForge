@@ -24,6 +24,8 @@ persisted job events, status inspection and legacy tracking. These are draft
 core interfaces for consumer review, not a completed milestone. See the
 [Days 3-7 handover](days-3-7.md) for scope and storage limitations.
 
+The published core checkpoint [31c7c45](https://github.com/Aryabhatta001/SoulForge/commit/31c7c451f1986f62eca5c981f00965fbe1015428) adds separate [provisional inventory-v2 inspection](inventory-v2-inspection.md), [guarded static retry](static-retry-2026-12-23.md), [bounded capture](worker-capture-2026-12-23.md), [static deadline](static-deadline-2026-12-23.md), and [native fixture v2 sandbox/cleanup receipts](native-fixture-runner.md). The [exact owner-approved two-file Python/native greeting output/exit parity](approved-greeting-parity-2026-12-23.md) is complete locally. Joint contract acceptance, generalized cancellation/resume, legacy native Verify/Export integration, matched resource measurements, additional independent fixtures, team provenance and V1.0 remain open. Local 95/95 ordinary Rust tests each profile and full Python/CLI/Studio checks passed; hosted Windows and isolated checks also passed for that exact commit ([run 51329965769](https://github.com/Aryabhatta001/SoulForge/actions/runs/51329965769)). No formal milestone or release approval is implied.
+
 Before advancing, record the test results, fixture permissions, known gaps
 and release decision. Keep expected results separate from generated code.
 Use isolated builds and execution for imported and generated programs.

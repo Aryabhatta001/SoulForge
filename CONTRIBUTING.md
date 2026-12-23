@@ -19,15 +19,16 @@ See [Day 2 contract notes](docs/day-2.md) and [current maintainers](MAINTAINERS.
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
-py -3.13 -I verification/test_worker.py
-py -3.13 -I verification/test_pipeline.py
+cargo test --workspace --locked --release
 cargo build --workspace --locked
+py -3.13 -I verification/run_python_checks.py
 py -3.13 -I verification/test_cli.py
 node verification/studio.cjs
 ```
 
 The native lifecycle suite requires the built CLI. Set `SOULFORGE_CONTAINER_TEST=1`
-to include live Docker verification/export in both Python pipeline and CLI suites.
+to include live Docker verification/export in eligible standalone Python suites and the CLI suite. The full runner is used in both CI jobs.
+For changes to static worker or native fixture handling, include the explicit approved existing fixture regressions described in [static retry](docs/static-retry-2026-12-23.md), [worker capture](docs/worker-capture-2026-12-23.md), [static deadline](docs/static-deadline-2026-12-23.md) and [native fixture runner](docs/native-fixture-runner.md); the deadline test takes over 60 seconds.
 For storage changes, include restart, failure, concurrent writer and changed-input
 regressions. See the [Days 3-7 interfaces](docs/days-3-7.md) for journal boundaries.
 

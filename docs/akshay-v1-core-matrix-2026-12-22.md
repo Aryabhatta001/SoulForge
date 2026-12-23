@@ -1,4 +1,7 @@
 # Akshay core roadmap checkpoint — local only
+
+> Historical 22 December snapshot. For the later published core checkpoint, see [current README](../README.md), [TODO](../TODO.md), and [owner-approved exact greeting parity](approved-greeting-parity-2026-12-23.md); the native fixture runner is now [v2](native-fixture-runner.md). The original evidence below is unchanged; general gates and release HOLD remain.
+
 Local HEAD base 85fe3f93c38e7d84b50739c1c0f9ed0c2c12a410 with uncommitted changes. Published main reviewed separately at adc246c1748a1c7e4bfe1f6b60850a2ee135dcdb. Original local checkpoint; maintainer-authorized main integration uses pinned main with teammate changes preserved. No executable or version release. **HOLD** remains. All actual version gates in roadmap.md and the three-person guide remain in force, including non-author review and independent permitted fixtures. Apache 2.0 local source license records Akshay's report of contributor agreement; third-party/fixture provenance remains separate.
 
 | Version | Implemented local core / gap |

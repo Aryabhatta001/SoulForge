@@ -4,8 +4,8 @@ SoulForge is an early Windows development preview that analyzes a Python file,
 translates a supported subset of string programs into Rust, and compares both
 programs in Docker before exporting the Rust source.
 
-**Current focus:** Days 3-7 project/IR, events and storage. Follow the
-[daily TODO](TODO.md), [current handover](docs/days-3-7.md),
+**Current focus:** core integration and failure-safe fixture verification (development preview; no V1.0 release). Follow the
+[daily TODO](TODO.md), [Days 3-7 handover](docs/days-3-7.md),
 [Day 2 contracts](docs/day-2.md), and [milestone roadmap](docs/roadmap.md).
 
 ## What works today
@@ -16,11 +16,14 @@ programs in Docker before exporting the Rust source.
 - Persist job state, input/artifact fingerprints, inventory IR and ordered events.
 - Inspect status, IR and event history through native CLI commands.
 - Inspect JSON jobs, analysis, contracts, and verification reports in Studio.
-- Compare Python and Rust output in isolated Linux containers and export a ZIP.
+- Compare supported Python and Rust programs in isolated Linux containers and export a source ZIP through the legacy pipeline.
+- Inspect provisional inventory v2 separately from the committed v1 IR, without launching a worker or changing a job.
+- Guard static Analyze/Draft retries by committed source identity, revision and attempt limit; bound native worker capture and static deadline.
+- Verify the exact two-module native greeting fixture with a locked build, observed sandbox settings and cleanup receipts.
 
-The greeting fixture has passed live Docker verification and export locally.
-The verifier remains experimental. Desktop packaging, automatic repair,
-profiling, and broader language support are planned.
+The original supported single-file greeting passed legacy Docker verification and source export locally. The separate owner-approved two-file Python/native Rust greeting matched exact stdout (Hello, SoulForge! plus newline), empty stderr and exit 0. The fixture runner does not perform general native Verify/Export or promote v1 job state.
+
+This is a development checkpoint, not release approval. General process-tree cancellation/resume, shared contracts and Studio v2 support, measured resource evidence, additional permitted fixtures, desktop packaging and broader adapters remain open.
 
 ## Build on Windows
 
@@ -36,7 +39,7 @@ Set-Location SoulForge
 cargo build --workspace --locked
 ```
 
-This is a private repository; cloning requires GitHub access. Run the following
+Cloning requires access to the GitHub repository. Run the following
 commands from the repository root. Import, validation and job inspection run in
 Rust. Analysis and drafting require Python; verification and export also use Docker.
 
@@ -90,7 +93,23 @@ Additional draft read-only commands (not worker lifecycle authority):
 - [attempt-plan](docs/attempt-plan.md) counts prior starts and inspection-budget exhaustion.
 - [spec-plan](docs/app-spec-plan.md) validates a proposed AppSpec and binds a logical module plan to committed inventory and source.
 - [Akshay core review packet](docs/akshay-core-review-2026-12-22.md) records proposed inventory decisions, job-stop planning and release HOLD.
+- [inspect-inventory-v2](docs/inventory-v2-inspection.md) reads the producer's existing static inventory for an analyzed tracked job, validates the binding, and returns a separate draft report with authority: none. It does not generate inventory or modify v1 IR.
 
+```powershell
+.\target\debug\soulforge.exe inspect-inventory-v2 demo --workspace workspace
+```
+
+### Guarded static worker recovery
+
+Only Analyze and Draft support the explicit [reviewed static retry](docs/static-retry-2026-12-23.md). Inspect a failed job and substitute its exact freshly reviewed revision and source SHA-256:
+
+```powershell
+.\target\debug\soulforge.exe status demo --json --workspace workspace
+.\target\debug\soulforge.exe recovery-plan demo --workspace workspace
+.\target\debug\soulforge.exe retry-static demo --action analyze --approve --revision N --source-sha256 EXACT_HEX --workspace workspace
+```
+
+The fixed cap is three lifetime starts per job/action, including the initial start. Retry is only for eligible pre-child setup/spawn failures, not worker exits, unknown outcomes, changed source, stale review, leftover output or unresolved action/lock. [Bounded capture](docs/worker-capture-2026-12-23.md) retains at most 64 KiB per stdout/stderr stream, drains concurrently and rejects overflow. The [static deadline](docs/static-deadline-2026-12-23.md) is 60 seconds after successful spawn, with up to two seconds of direct-child reaping polls after a timeout. Timeout/ambiguous wait preserves the unfinished journal and blocks further starts; no whole-process-tree termination, general cancellation/resume or Verify/Export deadline is claimed.
 
 ## Verify and export
 
@@ -116,6 +135,18 @@ The archive contains the Rust Cargo project, contract, analysis, verification
 report, and SHA-256 checksums. It contains no executable. A failed comparison
 prevents export. Recorded durations include container startup and compilation;
 they are not performance benchmarks.
+
+### Exact native fixture evidence (separate from legacy jobs)
+
+After the exact approved bundle is imported, assembled and source-packaged as described in the [fixture-only runner guide](docs/native-fixture-runner.md):
+
+```powershell
+.\target\debug\soulforge.exe fixture-plan greeting --workspace workspace
+.\target\debug\soulforge.exe verify-fixture greeting --workspace workspace --plan-sha256 EXACT_PLAN_SHA256 --approve
+.\target\debug\soulforge.exe fixture-status greeting --workspace workspace
+```
+
+Use the current version 2 plan digest, not older evidence. The runner uses the pinned cached Rust image, checks the actual non-root/network-none/read-only bounded sandbox with no host mounts, runs the exact locked fixture, and requires stopped-container removal plus a separate absence check. The result binds sandbox and cleanup receipt SHA-256 values to the observed terminal identity. Read-only status rejects missing or changed receipts. Historical v1 receipts are not upgraded. [Separate original-Python comparison and owner provenance](docs/approved-greeting-parity-2026-12-23.md) records the exact approved two-file greeting parity, not a general adapter or executable export.
 
 ## Contract formats and supported inputs
 
@@ -167,20 +198,22 @@ paths and require both `read-input` and `write-report` permissions.
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+cargo test --workspace --locked --release
 cargo build --workspace --locked
-py -3.13 -I verification/test_worker.py
-py -3.13 -I verification/test_pipeline.py
+py -3.13 -I verification/run_python_checks.py
 py -3.13 -I verification/test_cli.py
 node verification/studio.cjs
 ```
 
-To include live Docker tests, set the variable before running both suites:
+The runner executes all 21 standalone Python suites; the native CLI suite is separate. Both Windows and isolated CI jobs now use this full runner. To include live Docker tests in the eligible suites, set the variable first:
 
 ```powershell
 $env:SOULFORGE_CONTAINER_TEST = "1"
-py -3.13 -I verification/test_pipeline.py
+py -3.13 -I verification/run_python_checks.py
 py -3.13 -I verification/test_cli.py
 ```
+
+The published core checkpoint [31c7c45](https://github.com/Aryabhatta001/SoulForge/commit/31c7c451f1986f62eca5c981f00965fbe1015428) passed **95/95 ordinary Rust tests in each Debug and Release profile**, formatting, all-target Clippy, build, 21/21 standalone Python suites, 10/10 Python CLI tests, Studio, and explicit approved native fixture/static retry/capture-deadline checks locally. Hosted [Checks run](https://github.com/Aryabhatta001/SoulForge/actions/runs/51329965769) completed successfully for this exact core commit (Windows and isolated jobs). These checks do not grant formal release acceptance.
 
 [.env.example](.env.example) documents this optional setting. SoulForge does not
 automatically load `.env` files. See [CONTRIBUTING.md](CONTRIBUTING.md) for review
