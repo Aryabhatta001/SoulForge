@@ -44,6 +44,13 @@ const SYMBOL_KINDS = new Set(["FunctionDef", "AsyncFunctionDef", "ClassDef", "Im
 const ARTIFACT_KINDS = new Set(["analysis", "rust", "cargo", "contract", "archive"]);
 const STATES = new Set(["imported", "analyzed", "drafted", "verified", "exported"]);
 const ACTIONS = new Set(["analyze", "draft", "verify", "export"]);
+const HEX32 = /^[0-9a-f]{32}$/;
+const DIAGNOSTIC_CODES = new Set([
+  "unsupported_source", "invalid_input", "runner_unavailable",
+  "compile_failed", "behavior_mismatch", "timed_out", "internal"
+]);
+const RETRYABILITY = new Set(["not_retryable", "after_review", "unknown"]);
+const RESIDUAL_OUTPUTS = new Set(["none", "partial", "unknown"]);
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const isUint32 = value => Number.isInteger(value) && value >= 0 && value <= 4294967295;
 const hasKeys = (obj, keys) => obj !== null && typeof obj === "object" && !Array.isArray(obj) &&
@@ -134,6 +141,47 @@ function checkProject(project) {
   if (project.ir !== null) checkIr(project.ir);
   if (project.verification !== null) checkVerification(project.verification);
 }
+function checkWorkerOutcome(report) {
+  if (!hasKeys(report, ["version", "job_id", "run_id", "action", "outcome"]) ||
+      report.version !== "1" || typeof report.job_id !== "string" || !JOB_ID.test(report.job_id) ||
+      typeof report.run_id !== "string" || !HEX32.test(report.run_id) ||
+      !ACTIONS.has(report.action)) throw Error();
+  const out = report.outcome;
+  if (!out || typeof out !== "object" || Array.isArray(out)) throw Error();
+  if (out.status === "completed") {
+    if (!hasKeys(out, ["status", "output"])) throw Error();
+    const expected = report.action === "verify" ? "verification_report" : "artifact_candidate";
+    if (out.output !== expected) throw Error();
+  } else if (out.status === "failed") {
+    if (!hasKeys(out, ["status", "diagnostic", "output", "retryability"]) ||
+        !RESIDUAL_OUTPUTS.has(out.output) || !RETRYABILITY.has(out.retryability)) throw Error();
+    const diag = out.diagnostic;
+    if (!diag || typeof diag !== "object" || Array.isArray(diag) ||
+        !DIAGNOSTIC_CODES.has(diag.code)) throw Error();
+    const diagKeys = Object.keys(diag);
+    if (!diagKeys.every(k => k === "code" || k === "line")) throw Error();
+    if (Object.hasOwn(diag, "line") && diag.line !== null &&
+        (!Number.isInteger(diag.line) || diag.line < 1 || diag.line > 4294967295)) throw Error();
+  } else if (out.status === "cancelled") {
+    if (!hasKeys(out, ["status", "request_id", "acknowledgement", "output"]) ||
+        typeof out.request_id !== "string" || !HEX32.test(out.request_id) ||
+        out.acknowledgement !== "owned_children_stopped" ||
+        !RESIDUAL_OUTPUTS.has(out.output)) throw Error();
+  } else {
+    throw Error();
+  }
+}
+function checkWorkerOutcomeInspection(data) {
+  if (!hasKeys(data, ["version", "kind", "job_id", "revision", "state", "unfinished_action",
+      "source_sha256", "reported_outcome", "authority", "qualification"]) ||
+      data.version !== "1" || data.kind !== "worker_outcome_inspection" ||
+      typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !STATES.has(data.state) || !ACTIONS.has(data.unfinished_action) ||
+      !digest(data.source_sha256) || data.authority !== "none" ||
+      typeof data.qualification !== "string" || !data.qualification) throw Error();
+  checkWorkerOutcome(data.reported_outcome);
+}
 function formatTimestamp(ms) {
   return ms === 0 ? "not recorded" : new Date(ms).toISOString();
 }
@@ -190,6 +238,55 @@ select.onchange = async () => {
       return show(ordered[0].job_id + " / " + ordered.length + " events", lines);
     }
     if (!data || typeof data !== "object") throw Error();
+    if (data.kind === "worker_outcome_inspection") {
+      checkWorkerOutcomeInspection(data);
+      const rep = data.reported_outcome;
+      const out = rep.outcome;
+      const mismatches = [];
+      if (rep.job_id !== data.job_id) {
+        mismatches.push("job_id mismatch (" + rep.job_id + " != " + data.job_id + ")");
+      }
+      if (rep.action !== data.unfinished_action) {
+        mismatches.push("action mismatch (" + rep.action + " != " + data.unfinished_action + ")");
+      }
+      let summary = "";
+      const outcomeLines = [
+        "Reported job_id  " + rep.job_id,
+        "Reported run_id  " + rep.run_id,
+        "Reported action  " + rep.action,
+        "Reported status  " + out.status,
+        "Reported output  " + out.output
+      ];
+      if (out.status === "completed") {
+        summary = "candidate reported; verification pending";
+      } else if (out.status === "failed") {
+        summary = "failure reported";
+        outcomeLines.push("Diagnostic code  " + out.diagnostic.code);
+        outcomeLines.push("Diagnostic line  " + (out.diagnostic.line ?? "none"));
+        outcomeLines.push("Retryability (advisory)  " + out.retryability);
+      } else if (out.status === "cancelled") {
+        summary = "cleanup reported; termination unverified";
+        outcomeLines.push("Request ID  " + out.request_id);
+        outcomeLines.push("Acknowledgement  " + out.acknowledgement);
+      }
+      const lines = [
+        "authority: " + data.authority,
+        "",
+        "Job state (committed)  " + data.state + " (rev " + data.revision + ")",
+        "Unfinished action  " + data.unfinished_action,
+        "Source SHA-256  " + data.source_sha256,
+        "",
+        "Reported outcome  " + summary,
+        ...outcomeLines
+      ];
+      let title = data.job_id + " / worker outcome / " + summary;
+      if (mismatches.length) {
+        title = "Error: worker outcome identity mismatch";
+        lines.push("", "Match errors", ...mismatches.map(m => "  ERROR  " + m));
+      }
+      lines.push("", "Qualification", data.qualification);
+      return show(title, lines);
+    }
     if (data.operation) return show("Job manifest", [jobInfo(data)]);
     if (Object.hasOwn(data, "language") && Object.hasOwn(data, "job_id")) {
       checkIr(data);
@@ -235,8 +332,15 @@ select.onchange = async () => {
           "Durations include container setup and are not comparable benchmarks.", ...hashes]);
       }
       if (data.version === "1" && typeof data.stdout === "string" && Array.isArray(data.evidence)) {
+        const stderrText = typeof data.stderr === "string" ? JSON.stringify(data.stderr) : "not provided";
+        const targetText = typeof data.target === "string" ? data.target : "not provided";
+        const versionText = typeof data.version === "string" ? data.version : "not provided";
         return show("Draft contract / Review before approving", [
-          "Expected stdout", JSON.stringify(data.stdout), "Exit code  " + data.exit_code,
+          "Version  " + versionText,
+          "Target  " + targetText,
+          "Expected stdout", JSON.stringify(data.stdout),
+          "Expected stderr  " + stderrText,
+          "Exit code  " + data.exit_code,
           "", "Source lines", ...data.evidence.map(row => row.line + "  " + JSON.stringify(row.stdout)), ...hashes]);
       }
       throw Error();

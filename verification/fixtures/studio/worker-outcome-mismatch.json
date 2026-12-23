@@ -1,0 +1,22 @@
+{
+  "version": "1",
+  "kind": "worker_outcome_inspection",
+  "job_id": "fixture",
+  "revision": 2,
+  "state": "imported",
+  "unfinished_action": "analyze",
+  "source_sha256": "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5",
+  "reported_outcome": {
+    "version": "1",
+    "job_id": "other-job",
+    "run_id": "2d30397adb29400da1e98541bfc43b61",
+    "action": "draft",
+    "outcome": {
+      "status": "completed",
+      "output": "artifact_candidate"
+    }
+  },
+  "authority": "none",
+  "qualification": "synthetic — Identity/action mismatch sample representing a match failure; outcome_review.rs rejects this as Err(String) rather than emitting JSON."
+}
+

@@ -1,0 +1,27 @@
+{
+  "version": "1",
+  "kind": "worker_outcome_inspection",
+  "job_id": "demo",
+  "revision": 4,
+  "state": "analyzed",
+  "unfinished_action": "draft",
+  "source_sha256": "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5",
+  "reported_outcome": {
+    "version": "1",
+    "job_id": "demo",
+    "run_id": "102030405060708090a0b0c0d0e0f0a1",
+    "action": "draft",
+    "outcome": {
+      "status": "failed",
+      "diagnostic": {
+        "code": "unsupported_source",
+        "line": 1
+      },
+      "output": "none",
+      "retryability": "not_retryable"
+    }
+  },
+  "authority": "none",
+  "qualification": "synthetic — Report matched supplied expected identities only; worker/channel identity, process termination and artifact commit are not established. No approval, retry, unlock or job transition."
+}
+

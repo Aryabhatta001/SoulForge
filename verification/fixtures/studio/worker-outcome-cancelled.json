@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "kind": "worker_outcome_inspection",
+  "job_id": "fixture",
+  "revision": 2,
+  "state": "imported",
+  "unfinished_action": "analyze",
+  "source_sha256": "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5",
+  "reported_outcome": {
+    "version": "1",
+    "job_id": "fixture",
+    "run_id": "2d30397adb29400da1e98541bfc43b60",
+    "action": "analyze",
+    "outcome": {
+      "status": "cancelled",
+      "request_id": "3e41408bec30511eb2f09652c0d54c71",
+      "acknowledgement": "owned_children_stopped",
+      "output": "none"
+    }
+  },
+  "authority": "none",
+  "qualification": "synthetic — Report matched supplied expected identities only; worker/channel identity, process termination and artifact commit are not established. No approval, retry, unlock or job transition."
+}
+
