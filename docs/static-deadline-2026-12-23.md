@@ -1,0 +1,17 @@
+# Static worker deadline (local draft; no release approval)
+
+Analyze and Draft now use a fixed 60-second monotonic post-spawn deadline (including stdout/stderr drain), plus up to two seconds to poll the directly owned child after requesting kill at timeout. The bounded capture still retains at most 64 KiB per stream. Normal completion needs direct-child wait and both EOFs. Once a deadline is detected, even if the direct child was reaped, the CLI rejects all output and preserves the unfinished journal action; it cannot record a terminal failure, promote residual artifacts, retry or resume. No PID lookup or process-tree killing occurs.
+
+The Windows Python launcher may spawn a Python child. An inherited pipe may remain open even after the direct child exits. On timeout the CLI drops the reader handles rather than joining blocked threads; those threads end at CLI process exit. This does not stop or prove termination of a descendant. No OS-level resource, scheduler, process creation or process-tree bound is claimed. The 60-second interval begins immediately after successful spawn, before reader setup; ready results are checked again after polling and after joining finished readers; poll and OS call scheduling can add latency. Verify/Export keep the previous path: terminating their Docker client would not prove container termination. General cancellation, descendant identity, artifact reconciliation and authorized resume remain HOLD.
+
+Owned Rust test fixtures check direct kill/reap and a direct child that exits while its independently self-ending leaf keeps output pipes open. The latter must return before the leaf ends. Both are local fixtures, not application execution. A separate opt-in actual CLI test uses its own inert Python worker which writes an uncommitted artifact, sleeps briefly beyond the deadline, and exits on its own if the launcher does not terminate it. It requires no Docker/network. Existing successful static and nonzero/overflow CLI tests remain unchanged.
+
+## Local author verification
+
+Combined main base 652b49cc7c22a8d8064c26ea1c60188a57f92b1a; earlier local CI, inventory and retry/capture changes retained. Locked offline Rust Debug and Release each passed 93/93 ordinary tests, fmt, all-target Clippy, build and diff checks. Four opt-in CLI tests passed (three worker capture/deadline tests in 69.27s and one existing reviewed static retry). In the actual 60-second CLI fixture, the imported journal remained at revision 2 with active Analyze, no last-error event or committed artifacts; residual analysis bytes remained exact and explicit retry was rejected; return observed within the test's 65-second envelope. The self-ending fixture wait was separate, not proof of tree termination.
+
+Python 3.13.14 21/21 standalone suites passed (17.14s), CLI 10/10 (8.270s; cached local synthetic Docker opt-in), and Studio checks passed. No teammate source files changed, no hosted CI, commit, push or release.
+
+## Precision follow-up
+
+The deadline now starts immediately after successful spawn and normal completion rechecks the clock after readiness polling and after joining the completed readers. Exact boundary test covers one nanosecond before, equal, and one nanosecond after the deadline. Updated locked offline Rust Debug and Release: 94/94 ordinary each; fmt, Clippy, build and diff PASS; explicit capture/deadline 3/3 (68.93s), retry 1/1; Python 3.13.14 standalone 21/21 (12.31s), CLI 10/10 (7.556s) and Studio PASS. Previous hold on general process-tree supervision, cancellation/resume and release unchanged.

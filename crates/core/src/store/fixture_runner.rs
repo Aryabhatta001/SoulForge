@@ -49,10 +49,10 @@ fn plan_digest(plan: &FixturePlan) -> io::Result<String> {
 }
 pub fn fixture_plan(workspace: &Path, id: &str) -> io::Result<FixturePlanReport> {
     let package = bundle_package_status(workspace, id)?;
-    let plan=FixturePlan{version:"1".into(),bundle_id:id.into(),package_manifest_sha256:package.manifest_sha256().into(),
+    let plan=FixturePlan{version:"2".into(),bundle_id:id.into(),package_manifest_sha256:package.manifest_sha256().into(),
     candidate_receipt_sha256:package.candidate_receipt_sha256().into(),cargo_lock_sha256:sha256(LOCK),
     rust_main_sha256:sha256(MAIN),rust_greetings_sha256:sha256(GREETINGS),expected_stdout_sha256:sha256(EXPECTED),
-    image_id:IMAGE.into(),protocol:"docker-local-locked-fixture-v1".into(),qualification:"Exact project-authored zero-dependency Rust fixture only; isolated Linux build and fixed expected stdout; no v1 Verify/Export, general adapter, source execution, or release approval.".into()};
+    image_id:IMAGE.into(),protocol:"docker-local-locked-fixture-v2".into(),qualification:"Exact project-authored zero-dependency Rust fixture only; isolated Linux build and fixed expected stdout; no v1 Verify/Export, general adapter, source execution, or release approval.".into()};
     Ok(FixturePlanReport {
         plan_sha256: plan_digest(&plan)?,
         plan,
@@ -249,6 +249,82 @@ fn inspect(config: &Path, id: &str, run_id: &str) -> io::Result<Terminal> {
         exit_code: parts[5].parse().map_err(invalid)?,
     })
 }
+// Query only the fixed, execution-relevant projection. No full config or
+// environment values are returned or persisted.
+const SANDBOX_FORMAT: &str = r#"{"network":{{json .HostConfig.NetworkMode}},"read_only":{{json .HostConfig.ReadonlyRootfs}},"privileged":{{json .HostConfig.Privileged}},"binds":{{json .HostConfig.Binds}},"mounts":{{json .Mounts}},"volumes_from":{{json .HostConfig.VolumesFrom}},"user":{{json .Config.User}},"pids":{{json .HostConfig.PidsLimit}},"memory":{{json .HostConfig.Memory}},"nano_cpus":{{json .HostConfig.NanoCpus}},"cap_drop":{{json .HostConfig.CapDrop}},"cap_add":{{json .HostConfig.CapAdd}},"security_opt":{{json .HostConfig.SecurityOpt}},"tmpfs":{{json .HostConfig.Tmpfs}},"devices":{{json .HostConfig.Devices}},"device_requests":{{json .HostConfig.DeviceRequests}},"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}}}"#;
+
+fn empty_list(value: &serde_json::Value) -> bool {
+    value.is_null() || value.as_array().is_some_and(Vec::is_empty)
+}
+
+fn valid_sandbox(value: &serde_json::Value) -> bool {
+    let Some(fields) = value.as_object() else {
+        return false;
+    };
+    let empty = [
+        "binds",
+        "mounts",
+        "volumes_from",
+        "cap_add",
+        "devices",
+        "device_requests",
+    ];
+    fields.len() == 18
+        && empty
+            .iter()
+            .all(|key| fields.get(*key).is_some_and(empty_list))
+        && value["network"] == "none"
+        && value["read_only"] == true
+        && value["privileged"] == false
+        && value["user"] == "65534:65534"
+        && value["pids"] == 64
+        && value["memory"] == 805306368
+        && value["nano_cpus"] == 1000000000
+        && value["cap_drop"] == serde_json::json!(["ALL"])
+        && (value["security_opt"] == serde_json::json!(["no-new-privileges"])
+            || value["security_opt"] == serde_json::json!(["no-new-privileges:true"]))
+        && value["tmpfs"] == serde_json::json!({"/tmp":"rw,exec,nosuid,nodev,size=128m"})
+        && value["entrypoint"] == serde_json::json!(["/bin/sh"])
+        && value["cmd"] == serde_json::json!(["-ec", script()])
+}
+
+fn inspect_sandbox(config: &Path, id: &str) -> io::Result<serde_json::Value> {
+    let out = docker(
+        config,
+        &["container", "inspect", "--format", SANDBOX_FORMAT, id],
+        b"",
+        10,
+    )?;
+    let value = serde_json::from_str(text_line(&out)?).map_err(invalid)?;
+    if !valid_sandbox(&value) {
+        return Err(invalid("Owned container sandbox configuration differs"));
+    }
+    Ok(value)
+}
+
+fn cleanup_absent(config: &Path, id: &str) -> io::Result<()> {
+    let filter = format!("id={id}");
+    let out = docker(
+        config,
+        &[
+            "container",
+            "ls",
+            "--all",
+            "--no-trunc",
+            "--filter",
+            &filter,
+            "--format",
+            "{{.ID}}",
+        ],
+        b"",
+        10,
+    )?;
+    if !text_line(&out)?.is_empty() {
+        return Err(invalid("Owned container absence unproven"));
+    }
+    Ok(())
+}
+
 fn output_hash(out: &Capture) -> io::Result<String> {
     if !out.ok() || !out.stderr.is_empty() {
         return Err(invalid(
@@ -275,6 +351,8 @@ pub struct FixtureResult {
     run_id: String,
     container_id: String,
     artifact_sha256: String,
+    sandbox_receipt_sha256: String,
+    cleanup_receipt_sha256: String,
     stdout_sha256: String,
     exit_code: i32,
     image_id: String,
@@ -285,7 +363,7 @@ fn fail(path: &Path, reason: &str, terminal_proven: bool) -> io::Result<()> {
     write_new(
         &path.join("failure.json"),
         &json(
-            &serde_json::json!({"version":"1","state":"not_verified","reason":reason,"container_terminal_proven":terminal_proven,"retry_authority":"none"}),
+            &serde_json::json!({"version":"2","state":"not_verified","reason":reason,"container_terminal_proven":terminal_proven,"retry_authority":"none"}),
         )?,
     )
 }
@@ -311,7 +389,7 @@ pub fn verify_fixture(
         .map_err(invalid)?
         .as_nanos();
     let run_id = format!("soulforge-native-{}-{nonce}", std::process::id());
-    let started = serde_json::json!({"version":"1","plan_sha256":expected_plan,"run_id":run_id});
+    let started = serde_json::json!({"version":"2","plan_sha256":expected_plan,"run_id":run_id});
     write_new(&path.join("started.json"), &json(&started)?)?;
     // Use a fresh empty CLI config; never read the user's registry auth/proxy configuration.
     let image = docker(
@@ -353,8 +431,8 @@ pub fn verify_fixture(
             "CARGO_HOME=/tmp/cargo",
             "--env",
             "CARGO_TARGET_DIR=/tmp/target",
+            "--entrypoint=/bin/sh",
             IMAGE,
-            "/bin/sh",
             "-ec",
             &command,
         ],
@@ -371,7 +449,7 @@ pub fn verify_fixture(
     write_new(
         &path.join("container.json"),
         &json(
-            &serde_json::json!({"version":"1","run_id":run_id,"container_id":container_id,"image_id":IMAGE}),
+            &serde_json::json!({"version":"2","run_id":run_id,"container_id":container_id,"image_id":IMAGE}),
         )?,
     )?;
     let initial = inspect(&config, &container_id, &run_id);
@@ -381,6 +459,20 @@ pub fn verify_fixture(
             "Created container state unproven; reservation retained",
         ));
     }
+    let projection = match inspect_sandbox(&config, &container_id) {
+        Ok(value) => value,
+        Err(_) => {
+            fail(&path, "owned_sandbox_unproven", true)?;
+            return Err(invalid(
+                "Created container sandbox unproven; container not started",
+            ));
+        }
+    };
+    let sandbox_bytes = json(&serde_json::json!({
+        "version":"2","plan_sha256":expected_plan,"run_id":run_id,
+        "container_id":container_id,"image_id":IMAGE,"projection":projection
+    }))?;
+    write_new(&path.join("sandbox.json"), &sandbox_bytes)?;
     if fixture_plan(workspace, id)?.plan_sha256 != expected_plan {
         fail(&path, "plan_changed_before_start", true)?;
         return Err(invalid("Fixture plan changed; container not started"));
@@ -405,7 +497,8 @@ pub fn verify_fixture(
             ));
         }
     };
-    write_new(&path.join("terminal.json"), &json(&terminal)?)?;
+    let terminal_bytes = json(&terminal)?;
+    write_new(&path.join("terminal.json"), &terminal_bytes)?;
     let artifact = match run.as_ref().ok().and_then(|r| output_hash(r).ok()) {
         Some(a) if terminal.exit_code == 0 && terminal.status == "exited" => a,
         _ => {
@@ -426,12 +519,24 @@ pub fn verify_fixture(
         fail(&path, "terminal_container_cleanup_unproven", true)?;
         return Err(invalid("Container cleanup unproven; result not committed"));
     }
+    if cleanup_absent(&config, &container_id).is_err() {
+        fail(&path, "terminal_container_absence_unproven", true)?;
+        return Err(invalid("Container absence unproven; result not committed"));
+    }
+    let cleanup_bytes = json(&serde_json::json!({
+        "version":"2","plan_sha256":expected_plan,"run_id":run_id,
+        "container_id":container_id,"image_id":IMAGE,
+        "terminal_sha256":sha256(&terminal_bytes),"state":"removed_absent"
+    }))?;
+    write_new(&path.join("cleanup.json"), &cleanup_bytes)?;
     let result = FixtureResult {
-        version: "1".into(),
+        version: "2".into(),
         plan_sha256: expected_plan.into(),
         run_id,
         container_id,
         artifact_sha256: artifact,
+        sandbox_receipt_sha256: sha256(&sandbox_bytes),
+        cleanup_receipt_sha256: sha256(&cleanup_bytes),
         stdout_sha256: sha256(EXPECTED),
         exit_code: 0,
         image_id: IMAGE.into(),
@@ -447,13 +552,17 @@ pub fn fixture_status(workspace: &Path, id: &str) -> io::Result<FixtureResult> {
     directory(&path)?;
     let result: FixtureResult =
         serde_json::from_slice(&read_file(&path.join("result.json"), 4096)?).map_err(invalid)?;
-    let terminal: Terminal =
-        serde_json::from_slice(&read_file(&path.join("terminal.json"), 4096)?).map_err(invalid)?;
+    let terminal_bytes = read_file(&path.join("terminal.json"), 4096)?;
+    let terminal: Terminal = serde_json::from_slice(&terminal_bytes).map_err(invalid)?;
+    let sandbox_bytes = read_file(&path.join("sandbox.json"), 4096)?;
+    let sandbox: serde_json::Value = serde_json::from_slice(&sandbox_bytes).map_err(invalid)?;
+    let cleanup_bytes = read_file(&path.join("cleanup.json"), 4096)?;
+    let cleanup: serde_json::Value = serde_json::from_slice(&cleanup_bytes).map_err(invalid)?;
     let started: serde_json::Value =
         serde_json::from_slice(&read_file(&path.join("started.json"), 4096)?).map_err(invalid)?;
     let container: serde_json::Value =
         serde_json::from_slice(&read_file(&path.join("container.json"), 4096)?).map_err(invalid)?;
-    if result.version != "1"
+    if result.version != "2"
         || result.qualification != QUALIFICATION
         || result.state != "fixture_output_matched"
         || result.plan_sha256 != plan.plan_sha256
@@ -466,12 +575,46 @@ pub fn fixture_status(workspace: &Path, id: &str) -> io::Result<FixtureResult> {
         || terminal.exit_code != 0
         || terminal.status != "exited"
         || started
-            != serde_json::json!({"version":"1","plan_sha256":result.plan_sha256,"run_id":result.run_id})
+            != serde_json::json!({"version":"2","plan_sha256":result.plan_sha256,"run_id":result.run_id})
         || container
-            != serde_json::json!({"version":"1","run_id":result.run_id,"container_id":result.container_id,"image_id":IMAGE})
+            != serde_json::json!({"version":"2","run_id":result.run_id,"container_id":result.container_id,"image_id":IMAGE})
+        || result.sandbox_receipt_sha256 != sha256(&sandbox_bytes)
+        || result.cleanup_receipt_sha256 != sha256(&cleanup_bytes)
+        || !valid_sandbox(&sandbox["projection"])
+        || sandbox
+            != serde_json::json!({"version":"2","plan_sha256":result.plan_sha256,"run_id":result.run_id,"container_id":result.container_id,"image_id":IMAGE,"projection":sandbox["projection"]})
+        || cleanup
+            != serde_json::json!({"version":"2","plan_sha256":result.plan_sha256,"run_id":result.run_id,"container_id":result.container_id,"image_id":IMAGE,"terminal_sha256":sha256(&terminal_bytes),"state":"removed_absent"})
         || !matches!(fs::symlink_metadata(path.join("failure.json")),Err(e) if e.kind()==io::ErrorKind::NotFound)
     {
         return Err(invalid("Fixture result/terminal/approval evidence differs"));
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sandbox_projection_rejects_each_missing_or_altered_field() {
+        let expected = serde_json::json!({
+            "network":"none","read_only":true,"privileged":false,"binds":null,
+            "mounts":[],"volumes_from":null,"user":"65534:65534","pids":64,
+            "memory":805306368,"nano_cpus":1000000000_u64,"cap_drop":["ALL"],
+            "cap_add":null,"security_opt":["no-new-privileges"],"tmpfs":{"/tmp":"rw,exec,nosuid,nodev,size=128m"},
+            "devices":[],"device_requests":null,"entrypoint":["/bin/sh"],"cmd":["-ec",script()]
+        });
+        assert!(valid_sandbox(&expected));
+        for key in expected.as_object().unwrap().keys() {
+            let mut missing = expected.clone();
+            missing.as_object_mut().unwrap().remove(key);
+            assert!(!valid_sandbox(&missing), "missing {key}");
+            let mut altered = expected.clone();
+            altered[key] = serde_json::json!("unexpected");
+            assert!(!valid_sandbox(&altered), "altered {key}");
+        }
+        let mut extra = expected;
+        extra["unexpected"] = serde_json::json!(true);
+        assert!(!valid_sandbox(&extra));
+    }
 }

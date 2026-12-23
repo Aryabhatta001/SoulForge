@@ -1,28 +1,63 @@
 //! Classify child outcomes without recording raw worker streams.
 use soulforge_core::project::JobAction;
-use std::{fmt, io, process::Output};
+use std::{
+    fmt,
+    io::{self, Read},
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
 
+#[derive(Debug)]
 pub(super) struct WorkerOutput {
     exit_code: Option<i32>,
     stdout: Vec<u8>,
     stderr: Vec<u8>,
 }
 
-impl From<Output> for WorkerOutput {
-    fn from(output: Output) -> Self {
-        Self {
-            exit_code: output.status.code(),
-            stdout: output.stdout,
-            stderr: output.stderr,
+const MAX_CAPTURE_BYTES: usize = 64 * 1024;
+
+#[derive(Debug)]
+struct CapturedStream {
+    bytes: Vec<u8>,
+    total: u64,
+}
+
+/// Drain to EOF while retaining at most the fixed byte cap. Never stop reading
+/// on overflow: closing a live pipe could alter producer behavior or deadlock
+/// another stream. Wall time and process-tree supervision remain out of scope.
+fn drain_bounded(mut stream: impl Read) -> io::Result<CapturedStream> {
+    let mut bytes = Vec::with_capacity(MAX_CAPTURE_BYTES);
+    let mut total = 0_u64;
+    let mut buffer = [0_u8; 8192];
+    loop {
+        match stream.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(count) => {
+                total = total.saturating_add(count as u64);
+                let retained = count.min(MAX_CAPTURE_BYTES - bytes.len());
+                bytes.extend_from_slice(&buffer[..retained]);
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
         }
     }
+    Ok(CapturedStream { bytes, total })
 }
 
 #[derive(Debug)]
 pub(super) enum WorkerFailure {
     ExecutableLocation(io::ErrorKind),
     MissingWorker,
-    Launch(io::ErrorKind),
+    Spawn(io::ErrorKind),
+    Wait(io::ErrorKind),
+    StaticTimeout {
+        direct_child_reaped: bool,
+    },
+    CaptureLimit {
+        stdout_bytes: u64,
+        stderr_bytes: u64,
+    },
     Exited {
         exit_code: Option<i32>,
         stdout_bytes: usize,
@@ -51,10 +86,32 @@ impl fmt::Display for WorkerFailure {
                     "[worker_missing] Worker missing. Rebuild the CLI from the SoulForge checkout."
                 )
             }
-            Self::Launch(kind) => {
+            Self::Spawn(kind) => {
                 write!(
                     f,
-                    "[worker_launch_failed] Cannot launch Python worker ({kind:?})"
+                    "[worker_spawn_failed] Cannot spawn Python worker ({kind:?})"
+                )
+            }
+            Self::Wait(kind) => {
+                write!(
+                    f,
+                    "[worker_wait_failed] Worker terminal state unknown ({kind:?}); do not retry"
+                )
+            }
+            Self::StaticTimeout {
+                direct_child_reaped,
+            } => write!(
+                f,
+                "[worker_static_timeout] Static worker deadline exceeded (direct child reaped: {direct_child_reaped}); descendants and residual artifacts unproven; do not retry"
+            ),
+            Self::CaptureLimit {
+                stdout_bytes,
+                stderr_bytes,
+            } => {
+                write!(
+                    f,
+                    "[worker_capture_limit] worker streams exceed {} bytes per stream (stdout: {stdout_bytes} bytes; stderr: {stderr_bytes} bytes); output withheld",
+                    MAX_CAPTURE_BYTES
                 )
             }
             Self::Exited {
@@ -86,6 +143,156 @@ impl fmt::Display for WorkerFailure {
             ),
         }
     }
+}
+
+/// Classify only an actual spawn error as no-child. Once a child exists,
+/// a wait/read error is ambiguous and cannot authorize another start.
+/// No timeout, child kill, descendant supervision or wall-time bound is claimed.
+pub(super) fn spawn_worker(cmd: &mut Command) -> Result<WorkerOutput, WorkerFailure> {
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| WorkerFailure::Spawn(error.kind()))?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or(WorkerFailure::Wait(io::ErrorKind::Other))?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or(WorkerFailure::Wait(io::ErrorKind::Other))?;
+    // Drain both streams concurrently. Wait and both EOFs must succeed before
+    // inspecting output or recording a terminal capture-limit failure.
+    thread::scope(|scope| {
+        let reader = thread::Builder::new()
+            .spawn_scoped(scope, move || drain_bounded(stdout))
+            .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+        let stderr = drain_bounded(stderr);
+        let status = child.wait();
+        let stdout = reader
+            .join()
+            .map_err(|_| WorkerFailure::Wait(io::ErrorKind::Other))?;
+        let stdout = stdout.map_err(|error| WorkerFailure::Wait(error.kind()))?;
+        let stderr = stderr.map_err(|error| WorkerFailure::Wait(error.kind()))?;
+        let status = status.map_err(|error| WorkerFailure::Wait(error.kind()))?;
+        if stdout.total > MAX_CAPTURE_BYTES as u64 || stderr.total > MAX_CAPTURE_BYTES as u64 {
+            return Err(WorkerFailure::CaptureLimit {
+                stdout_bytes: stdout.total,
+                stderr_bytes: stderr.total,
+            });
+        }
+        Ok(WorkerOutput {
+            exit_code: status.code(),
+            stdout: stdout.bytes,
+            stderr: stderr.bytes,
+        })
+    })
+}
+
+/// Static actions have a fixed local CLI deadline. The Windows launcher can
+/// spawn descendants; only the directly owned child handle is ever killed.
+/// Timeout remains an unfinished action even after successful direct reaping.
+pub(super) fn spawn_static_worker(cmd: &mut Command) -> Result<WorkerOutput, WorkerFailure> {
+    spawn_static_with_deadline(cmd, Duration::from_secs(60))
+}
+
+fn before_static_deadline(now: Instant, deadline: Instant) -> bool {
+    now < deadline
+}
+
+fn spawn_static_with_deadline(
+    cmd: &mut Command,
+    timeout: Duration,
+) -> Result<WorkerOutput, WorkerFailure> {
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| WorkerFailure::Spawn(error.kind()))?;
+    let deadline = Instant::now() + timeout;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or(WorkerFailure::Wait(io::ErrorKind::Other))?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or(WorkerFailure::Wait(io::ErrorKind::Other))?;
+    // Unscoped readers permit returning on an unproven inherited pipe without
+    // blocking the CLI on that pipe. The executable exits after reporting.
+    let out = thread::Builder::new()
+        .spawn(move || drain_bounded(stdout))
+        .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+    let err = thread::Builder::new()
+        .spawn(move || drain_bounded(stderr))
+        .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+    let mut status = None;
+    loop {
+        if !before_static_deadline(Instant::now(), deadline) {
+            if status.is_none() {
+                // Kill only our Child, never a looked-up PID or process tree.
+                let _ = child.kill();
+                let grace = Instant::now() + Duration::from_secs(2);
+                while Instant::now() < grace {
+                    match child.try_wait() {
+                        Ok(Some(value)) => {
+                            status = Some(value);
+                            break;
+                        }
+                        Ok(None) => thread::sleep(Duration::from_millis(10)),
+                        Err(_) => break,
+                    }
+                }
+            }
+            return Err(WorkerFailure::StaticTimeout {
+                direct_child_reaped: status.is_some(),
+            });
+        }
+        if status.is_none() {
+            status = child
+                .try_wait()
+                .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+        }
+        if status.is_some() && out.is_finished() && err.is_finished() {
+            // Readiness polling can cross the deadline. Return timeout rather
+            // than accepting even a seemingly successful late outcome.
+            if !before_static_deadline(Instant::now(), deadline) {
+                return Err(WorkerFailure::StaticTimeout {
+                    direct_child_reaped: true,
+                });
+            }
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    let out = out
+        .join()
+        .map_err(|_| WorkerFailure::Wait(io::ErrorKind::Other))?
+        .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+    let err = err
+        .join()
+        .map_err(|_| WorkerFailure::Wait(io::ErrorKind::Other))?
+        .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+    // Even joining already-finished readers can be delayed by scheduling.
+    if !before_static_deadline(Instant::now(), deadline) {
+        return Err(WorkerFailure::StaticTimeout {
+            direct_child_reaped: true,
+        });
+    }
+    if out.total > MAX_CAPTURE_BYTES as u64 || err.total > MAX_CAPTURE_BYTES as u64 {
+        return Err(WorkerFailure::CaptureLimit {
+            stdout_bytes: out.total,
+            stderr_bytes: err.total,
+        });
+    }
+    Ok(WorkerOutput {
+        exit_code: status.and_then(|status| status.code()),
+        stdout: out.bytes,
+        stderr: err.bytes,
+    })
 }
 
 fn known_unsupported_python(action: JobAction, output: &WorkerOutput) -> bool {
@@ -138,6 +345,16 @@ pub(super) fn finish_worker(
         })
         .map_err(|failure| {
             let message = failure.to_string();
+            if matches!(
+                failure,
+                WorkerFailure::Wait(_) | WorkerFailure::StaticTimeout { .. }
+            ) {
+                // An owned child was spawned but terminal state is unknown.
+                // Preserve the unfinished journal start; do not record a false terminal
+                // failure or allow a second action. The lock guard still releases only
+                // its own CLI writer lock when this call returns.
+                return message;
+            }
             match record_failure(&message) {
                 Ok(()) => message,
                 Err(error) => format!("{message}; cannot record failure ({:?})", error.kind()),
@@ -158,6 +375,319 @@ mod tests {
             stdout: stdout.into(),
             stderr: stderr.into(),
         }
+    }
+
+    #[test]
+    fn bounded_capture_retains_exact_boundary_and_counts_discarded_bytes() {
+        for count in [
+            0,
+            MAX_CAPTURE_BYTES - 1,
+            MAX_CAPTURE_BYTES,
+            MAX_CAPTURE_BYTES + 1,
+            4 * MAX_CAPTURE_BYTES,
+        ] {
+            let raw = vec![b'x'; count];
+            let captured = drain_bounded(raw.as_slice()).unwrap();
+            assert_eq!(captured.total, count as u64);
+            assert_eq!(captured.bytes.len(), count.min(MAX_CAPTURE_BYTES));
+            assert!(captured.bytes.iter().all(|&byte| byte == b'x'));
+        }
+        struct Unreadable;
+        impl Read for Unreadable {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    "synthetic read error",
+                ))
+            }
+        }
+        assert_eq!(
+            drain_bounded(Unreadable).unwrap_err().kind(),
+            io::ErrorKind::BrokenPipe
+        );
+    }
+
+    // Only the owned test process launched by the following test sets this
+    // environment variable; the standalone test invocation is inert.
+    #[test]
+    fn owned_capture_fixture_child() {
+        use std::io::Write;
+        match std::env::var("SOULFORGE_CAPTURE_TEST_CHILD").as_deref() {
+            Ok("both") => {
+                let stdout_writer = thread::spawn(|| {
+                    let mut out = io::stdout().lock();
+                    for _ in 0..32 {
+                        out.write_all(&[b'o'; 4096]).unwrap();
+                    }
+                    out.flush().unwrap();
+                });
+                let mut err = io::stderr().lock();
+                for _ in 0..32 {
+                    err.write_all(&[b'e'; 4096]).unwrap();
+                }
+                err.flush().unwrap();
+                stdout_writer.join().unwrap();
+            }
+            Ok("inherited-pipe") => {
+                let mut child = Command::new(std::env::current_exe().unwrap())
+                    .args([
+                        "--exact",
+                        "worker_result::tests::owned_capture_fixture_child",
+                        "--nocapture",
+                    ])
+                    .env("SOULFORGE_CAPTURE_TEST_CHILD", "inherited-pipe-leaf")
+                    .spawn()
+                    .unwrap();
+                // Deliberately exit before the independently bounded leaf.
+                // The leaf inherits both streams and self-exits; never kill it.
+                let _ = child.try_wait().unwrap();
+                std::process::exit(0);
+            }
+            Ok("inherited-pipe-leaf") => {
+                thread::sleep(Duration::from_secs(2));
+                std::fs::write(
+                    std::env::var_os("SOULFORGE_CAPTURE_TEST_MARKER").unwrap(),
+                    b"leaf exited",
+                )
+                .unwrap();
+            }
+            Ok("sleep") => {
+                thread::sleep(Duration::from_secs(30));
+            }
+            Ok("exit") => {
+                io::stdout().write_all(b"owned fixture output").unwrap();
+                io::stdout().flush().unwrap();
+                io::stderr().write_all(b"owned fixture diagnostic").unwrap();
+                io::stderr().flush().unwrap();
+                std::process::exit(9);
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn actual_owned_child_drains_both_overflows_and_captures_nonzero_exit() {
+        let exe = std::env::current_exe().unwrap();
+        let child = |mode: &str| {
+            let mut cmd = Command::new(&exe);
+            cmd.args([
+                "--exact",
+                "worker_result::tests::owned_capture_fixture_child",
+                "--nocapture",
+            ])
+            .env("SOULFORGE_CAPTURE_TEST_CHILD", mode);
+            spawn_worker(&mut cmd)
+        };
+        match child("both").unwrap_err() {
+            WorkerFailure::CaptureLimit {
+                stdout_bytes,
+                stderr_bytes,
+            } => {
+                assert!(stdout_bytes >= 131072 && stderr_bytes >= 131072);
+            }
+            other => panic!("unexpected outcome: {other}"),
+        }
+        let result = child("exit").unwrap();
+        assert_eq!(result.exit_code, Some(9));
+        assert!(
+            result
+                .stdout
+                .windows(20)
+                .any(|part| part == b"owned fixture output")
+        );
+        assert!(
+            result
+                .stderr
+                .windows(24)
+                .any(|part| part == b"owned fixture diagnostic")
+        );
+    }
+
+    #[test]
+    fn static_deadline_boundary_is_strict_even_when_ready() {
+        let start = Instant::now();
+        let deadline = start + Duration::from_secs(60);
+        assert!(before_static_deadline(
+            deadline - Duration::from_nanos(1),
+            deadline
+        ));
+        assert!(!before_static_deadline(deadline, deadline));
+        assert!(!before_static_deadline(
+            deadline + Duration::from_nanos(1),
+            deadline
+        ));
+    }
+
+    #[test]
+    fn static_timeout_reaps_only_owned_direct_fixture_and_preserves_journal() {
+        let exe = std::env::current_exe().unwrap();
+        let mut cmd = Command::new(exe);
+        cmd.args([
+            "--exact",
+            "worker_result::tests::owned_capture_fixture_child",
+            "--nocapture",
+        ])
+        .env("SOULFORGE_CAPTURE_TEST_CHILD", "sleep");
+        let now = Instant::now();
+        let result = spawn_static_with_deadline(&mut cmd, Duration::from_millis(250));
+        assert!(now.elapsed() < Duration::from_secs(5));
+        assert!(matches!(
+            result,
+            Err(WorkerFailure::StaticTimeout {
+                direct_child_reaped: true
+            })
+        ));
+        let folder = tempfile::tempdir().unwrap();
+        let workspace = folder.path().join("workspace");
+        init_workspace(&workspace).unwrap();
+        let input = folder.path().join("fixture.py");
+        std::fs::write(&input, b"print('static fixture')\n").unwrap();
+        let store = JobStore::import(&workspace, "demo", &input).unwrap();
+        let writer = store.writer().unwrap();
+        writer.start_worker_action(JobAction::Analyze).unwrap();
+        let before = store.events().unwrap();
+        let error = finish_worker(
+            JobAction::Analyze,
+            result,
+            |_| panic!("timeout cannot promote"),
+            |_| panic!("unproven descendants cannot record terminal failure"),
+        )
+        .unwrap_err();
+        assert!(error.contains("direct child reaped: true"));
+        assert_eq!(store.events().unwrap(), before);
+        assert_eq!(
+            store.project().unwrap().active_action,
+            Some(JobAction::Analyze)
+        );
+        assert!(
+            writer
+                .start_reviewed_static_retry(
+                    JobAction::Analyze,
+                    true,
+                    2,
+                    &store.project().unwrap().source.sha256
+                )
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn static_deadline_returns_when_owned_leaf_keeps_inherited_pipes_open() {
+        let folder = tempfile::tempdir().unwrap();
+        let marker = folder.path().join("leaf-finished");
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args([
+            "--exact",
+            "worker_result::tests::owned_capture_fixture_child",
+            "--nocapture",
+        ])
+        .env("SOULFORGE_CAPTURE_TEST_CHILD", "inherited-pipe")
+        .env("SOULFORGE_CAPTURE_TEST_MARKER", &marker);
+        let now = Instant::now();
+        let result = spawn_static_with_deadline(&mut cmd, Duration::from_millis(500));
+        assert!(matches!(
+            result,
+            Err(WorkerFailure::StaticTimeout {
+                direct_child_reaped: true
+            })
+        ));
+        assert!(now.elapsed() < Duration::from_millis(1600));
+        assert!(!marker.exists());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !marker.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(std::fs::read(&marker).unwrap(), b"leaf exited");
+    }
+
+    #[test]
+    fn overflow_never_completes_or_emits_raw_streams() {
+        let folder = tempfile::tempdir().unwrap();
+        let workspace = folder.path().join("workspace");
+        init_workspace(&workspace).unwrap();
+        let input = folder.path().join("fixture.py");
+        std::fs::write(&input, b"print('static fixture')\n").unwrap();
+        let store = JobStore::import(&workspace, "demo", &input).unwrap();
+        let writer = store.writer().unwrap();
+        writer.start_worker_action(JobAction::Analyze).unwrap();
+        let error = finish_worker(
+            JobAction::Analyze,
+            Err(WorkerFailure::CaptureLimit {
+                stdout_bytes: 65537,
+                stderr_bytes: 65538,
+            }),
+            |_| panic!("oversized output cannot complete"),
+            |message| writer.fail(JobAction::Analyze, message),
+        )
+        .unwrap_err();
+        assert_eq!(
+            error,
+            "[worker_capture_limit] worker streams exceed 65536 bytes per stream (stdout: 65537 bytes; stderr: 65538 bytes); output withheld"
+        );
+        assert_eq!(store.project().unwrap().state, JobState::Imported);
+        assert_eq!(
+            store.project().unwrap().last_error.as_deref(),
+            Some(error.as_str())
+        );
+        assert!(
+            writer
+                .start_reviewed_static_retry(
+                    JobAction::Analyze,
+                    true,
+                    3,
+                    &store.project().unwrap().source.sha256
+                )
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn actual_missing_executable_is_classified_before_child_creation() {
+        let folder = tempfile::tempdir().unwrap();
+        let missing = folder.path().join("never-created-worker.exe");
+        let error = spawn_worker(&mut Command::new(missing)).unwrap_err();
+        assert!(matches!(
+            error,
+            WorkerFailure::Spawn(io::ErrorKind::NotFound)
+        ));
+        assert_eq!(
+            error.to_string(),
+            "[worker_spawn_failed] Cannot spawn Python worker (NotFound)"
+        );
+        assert_eq!(
+            WorkerFailure::Wait(io::ErrorKind::Other).to_string(),
+            "[worker_wait_failed] Worker terminal state unknown (Other); do not retry"
+        );
+    }
+
+    #[test]
+    fn ambiguous_wait_error_preserves_unfinished_journal_start() {
+        let folder = tempfile::tempdir().unwrap();
+        let workspace = folder.path().join("workspace");
+        init_workspace(&workspace).unwrap();
+        let input = folder.path().join("fixture.py");
+        std::fs::write(&input, b"print('static fixture')\n").unwrap();
+        let store = JobStore::import(&workspace, "demo", &input).unwrap();
+        let writer = store.writer().unwrap();
+        writer.start_worker_action(JobAction::Analyze).unwrap();
+        let before = store.events().unwrap();
+        let result = finish_worker(
+            JobAction::Analyze,
+            Err(WorkerFailure::Wait(io::ErrorKind::Other)),
+            |_| panic!("unknown termination cannot complete"),
+            |_| panic!("unknown termination cannot record terminal failure"),
+        )
+        .unwrap_err();
+        assert!(result.contains("terminal state unknown"));
+        assert_eq!(store.events().unwrap(), before);
+        assert_eq!(
+            store.project().unwrap().active_action,
+            Some(JobAction::Analyze)
+        );
+        drop(writer);
+        let observed = store.recovery_plan().unwrap();
+        assert_eq!(observed.unfinished_action, Some(JobAction::Analyze));
+        assert!(observed.recorded_failure.is_none());
     }
 
     #[test]
@@ -270,8 +800,8 @@ mod tests {
     fn launch_and_termination_diagnostics_do_not_complete_a_job() {
         for (result, expected) in [
             (
-                Err(WorkerFailure::Launch(io::ErrorKind::NotFound)),
-                "[worker_launch_failed] Cannot launch Python worker (NotFound)",
+                Err(WorkerFailure::Spawn(io::ErrorKind::NotFound)),
+                "[worker_spawn_failed] Cannot spawn Python worker (NotFound)",
             ),
             (
                 Ok(fake(None, b"", b"")),

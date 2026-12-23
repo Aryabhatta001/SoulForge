@@ -317,6 +317,24 @@ fn exact_approved_multifile_bundle_assembles_fixed_unverified_candidate_once() {
         .status
         .success()
     );
+    // Old v1 fixture-plan digest cannot authorize the v2 runtime.
+    assert!(
+        !cli(
+            root,
+            &[
+                "verify-fixture",
+                "greeting",
+                "--workspace",
+                "workspace",
+                "--plan-sha256",
+                "5d834a5ed00daf57cbd4900327f70968d1765176813b52dbbea86aaf7f4344db",
+                "--approve"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert!(!run_path.exists());
     if std::env::var("SOULFORGE_NATIVE_FIXTURE_TEST").as_deref() == Ok("1") {
         let mut approved = run_args.to_vec();
         approved.push("--approve");
@@ -341,6 +359,65 @@ fn exact_approved_multifile_bundle_assembles_fixed_unverified_candidate_once() {
             evidence
         );
         assert!(!workspace.join("projects/job-greeting").exists());
+        assert_eq!(evidence["version"], "2");
+        // Both archived receipts are mandatory, digest-bound and read-only.
+        for (file, field) in [
+            ("sandbox.json", "sandbox_receipt_sha256"),
+            ("cleanup.json", "cleanup_receipt_sha256"),
+        ] {
+            let path = run_path.join(file);
+            let exact = fs::read(&path).unwrap();
+            assert_eq!(evidence[field], sha256(&exact));
+            let mut altered: Value = serde_json::from_slice(&exact).unwrap();
+            altered["container_id"] = serde_json::json!("wrong");
+            fs::write(&path, serde_json::to_vec(&altered).unwrap()).unwrap();
+            let rejected = cli(
+                root,
+                &["fixture-status", "greeting", "--workspace", "workspace"],
+            );
+            assert!(!rejected.status.success());
+            assert_eq!(
+                serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap(),
+                altered
+            );
+            // Even a locally recomputed outer digest must not make an
+            // incoherent receipt acceptable.
+            let result_path = run_path.join("result.json");
+            let exact_result = fs::read(&result_path).unwrap();
+            let mut forged_result: Value = serde_json::from_slice(&exact_result).unwrap();
+            forged_result[field] = serde_json::json!(sha256(&fs::read(&path).unwrap()));
+            fs::write(&result_path, serde_json::to_vec(&forged_result).unwrap()).unwrap();
+            assert!(
+                !cli(
+                    root,
+                    &["fixture-status", "greeting", "--workspace", "workspace"]
+                )
+                .status
+                .success()
+            );
+            fs::write(&result_path, &exact_result).unwrap();
+            fs::remove_file(&path).unwrap();
+            assert!(
+                !cli(
+                    root,
+                    &["fixture-status", "greeting", "--workspace", "workspace"]
+                )
+                .status
+                .success()
+            );
+            fs::write(&path, &exact).unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Value>(
+                    &cli(
+                        root,
+                        &["fixture-status", "greeting", "--workspace", "workspace"]
+                    )
+                    .stdout
+                )
+                .unwrap(),
+                evidence
+            );
+        }
         println!(
             "FIXTURE_RESULT {}",
             serde_json::to_string(&evidence).unwrap()

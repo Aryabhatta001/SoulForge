@@ -3,14 +3,19 @@ mod worker_result;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use soulforge_core::contracts::{AppSpec, BehaviorContract, JobManifest, WorkerOutcome};
-use soulforge_core::{project::JobAction, store::JobStore};
+use soulforge_core::{
+    project::JobAction,
+    store::{JobStore, JobWriter},
+};
 use std::{
     io::Write,
     path::PathBuf,
     process::{Command, ExitCode},
 };
 
-use worker_result::{WorkerFailure, WorkerOutput, finish_worker};
+use worker_result::{
+    WorkerFailure, WorkerOutput, finish_worker, spawn_static_worker, spawn_worker,
+};
 
 #[derive(Parser)]
 #[command(version, about = "Manage local SoulForge reconstruction jobs")]
@@ -286,8 +291,23 @@ enum Action {
     Events(Job),
     /// Print the persisted inventory IR as JSON without Python
     Ir(Job),
+    /// Inspect locally supplied draft inventory v2; never updates v1 IR or authorizes execution
+    InspectInventoryV2(Job),
     /// Create a static inventory without executing the input
     Analyze(Job),
+    /// Retry a reviewed static no-child failure, bounded to three starts per job/action
+    RetryStatic {
+        #[command(flatten)]
+        job: Job,
+        #[arg(long, value_enum)]
+        action: StaticAction,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        revision: u64,
+        #[arg(long)]
+        source_sha256: String,
+    },
     /// Assemble only the exact shipped greeting from an explicitly bound approved AppSpec
     AssembleGreeting {
         #[command(flatten)]
@@ -310,14 +330,40 @@ enum Action {
     Export(Review),
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum StaticAction {
+    Analyze,
+    Draft,
+}
+
+impl From<StaticAction> for JobAction {
+    fn from(action: StaticAction) -> Self {
+        match action {
+            StaticAction::Analyze => Self::Analyze,
+            StaticAction::Draft => Self::Draft,
+        }
+    }
+}
+
 fn worker(action: JobAction, job: Job, approve: bool) -> Result<ExitCode, String> {
     let store =
         JobStore::open_or_adopt(&job.workspace, &job.id).map_err(|error| error.to_string())?;
     let writer = store.writer().map_err(|error| error.to_string())?;
-    writer.start(action).map_err(|error| error.to_string())?;
+    writer
+        .start_worker_action(action)
+        .map_err(|error| error.to_string())?;
+    execute_started_worker(action, &job, approve, &writer)
+}
+
+fn execute_started_worker(
+    action: JobAction,
+    job: &Job,
+    approve: bool,
+    writer: &JobWriter,
+) -> Result<ExitCode, String> {
     let output = finish_worker(
         action,
-        worker_output(action, &job, approve).map(WorkerOutput::from),
+        worker_output(action, job, approve),
         |stdout| writer.complete(action, stdout),
         |message| writer.fail(action, message),
     )?;
@@ -342,7 +388,7 @@ fn worker_output(
     action: JobAction,
     job: &Job,
     approve: bool,
-) -> Result<std::process::Output, WorkerFailure> {
+) -> Result<WorkerOutput, WorkerFailure> {
     let exe =
         std::env::current_exe().map_err(|error| WorkerFailure::ExecutableLocation(error.kind()))?;
     let bundled = exe.with_file_name("intelligence").join("worker.py");
@@ -368,8 +414,10 @@ fn worker_output(
     if approve {
         cmd.arg("--approve");
     }
-    cmd.output()
-        .map_err(|error| WorkerFailure::Launch(error.kind()))
+    match action {
+        JobAction::Analyze | JobAction::Draft => spawn_static_worker(&mut cmd),
+        JobAction::Verify | JobAction::Export => spawn_worker(&mut cmd),
+    }
 }
 
 fn main() -> ExitCode {
@@ -622,6 +670,11 @@ fn main() -> ExitCode {
             );
             Ok(())
         }),
+        Action::InspectInventoryV2(job) => inspect(&job, |store| {
+            let view = store.inspect_inventory_v2().map_err(|error| error.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&view).map_err(|error| error.to_string())?);
+            Ok(())
+        }),
         Action::Ir(job) => inspect(&job, |store| {
             let project = store.project().map_err(|error| error.to_string())?;
             let ir = project.ir.ok_or("job has no IR; run analyze first")?;
@@ -632,6 +685,16 @@ fn main() -> ExitCode {
             Ok(())
         }),
         Action::Analyze(job) => worker(JobAction::Analyze, job, false),
+        Action::RetryStatic {job, action, approve, revision, source_sha256} => {
+            (|| {
+                let action = action.into();
+                let store = JobStore::open(&job.workspace, &job.id).map_err(|e| e.to_string())?;
+                let writer = store.writer().map_err(|e| e.to_string())?;
+                writer.start_reviewed_static_retry(action, approve, revision, &source_sha256)
+                    .map_err(|e| e.to_string())?;
+                execute_started_worker(action, &job, false, &writer)
+            })()
+        },
         Action::AssembleGreeting {
             job,
             spec,

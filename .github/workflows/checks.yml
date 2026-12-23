@@ -15,8 +15,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
-      - run: python -I verification/test_worker.py
-      - run: python -I verification/test_pipeline.py
+      - run: python -I verification/run_python_checks.py
       - run: python -I verification/test_cli.py
       - run: node verification/studio.cjs
   isolated:
@@ -31,10 +30,9 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
-      - run: python -I verification/test_worker.py
       - run: docker pull python:3.13-slim
       - run: docker pull rust:1.90-slim
-      - run: python -I verification/test_pipeline.py
+      - run: python -I verification/run_python_checks.py
         env:
           SOULFORGE_CONTAINER_TEST: '1'
       - run: python -I verification/test_cli.py
