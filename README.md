@@ -56,6 +56,12 @@ Rust. Analysis and drafting require Python; verification and export also use Doc
 .\target\debug\soulforge.exe validate workspace/artifacts/job-demo/draft/contract.json --kind behavior
 ```
 
+At a terminal each command says what happened and which command comes next. Run
+`soulforge` alone to see the steps in order, `status demo` to see how far a job
+is, and `review demo` to read the Python source, the Rust draft and the expected
+output in one place. Piped output, `--json` and exit codes are unchanged, and
+`NO_COLOR` turns the colors off.
+
 Expected stdout is `Hello, SoulForge!` followed by a newline, with empty stderr
 and exit code zero. Review the imported source, generated
 `workspace/artifacts/job-demo/draft/src/main.rs`, and the behavior contract

@@ -328,6 +328,7 @@ dependencies = [
 name = "soulforge"
 version = "0.0.1-dev"
 dependencies = [
+ "anstream",
  "clap",
  "serde_json",
  "soulforge-core",

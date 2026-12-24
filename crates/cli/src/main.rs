@@ -1,4 +1,5 @@
 mod outcome_review;
+mod view;
 mod worker_result;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -18,13 +19,16 @@ use worker_result::{
 };
 
 #[derive(Parser)]
-#[command(version, about = "Manage local SoulForge reconstruction jobs")]
+#[command(
+    version,
+    about = "Rewrites small Python programs in Rust and checks that both print the same"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Action,
 }
 
-#[derive(Args)]
+#[derive(Args, Clone)]
 struct Job {
     /// Unique local job ID
     id: String,
@@ -324,10 +328,27 @@ enum Action {
     },
     /// Translate supported string programs into a Rust source draft
     Draft(Job),
+    /// Show the Python source, the Rust draft and the expected output for reading
+    Review(Job),
     /// Compare Python and Rust output in disposable Linux containers
     Verify(Review),
     /// Reverify and package the reviewed Rust project and reports
     Export(Review),
+}
+
+impl Action {
+    /// The worker step and job a failure message should talk about.
+    fn step(&self) -> (Option<JobAction>, Option<Job>) {
+        let (step, job) = match self {
+            Self::Analyze(job) => (Some(JobAction::Analyze), job),
+            Self::Draft(job) => (Some(JobAction::Draft), job),
+            Self::Verify(review) => (Some(JobAction::Verify), &review.job),
+            Self::Export(review) => (Some(JobAction::Export), &review.job),
+            Self::Review(job) | Self::Status { job, .. } => (None, job),
+            _ => return (None, None),
+        };
+        (step, Some(job.clone()))
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -352,6 +373,9 @@ fn worker(action: JobAction, job: Job, approve: bool) -> Result<ExitCode, String
     writer
         .start_worker_action(action)
         .map_err(|error| error.to_string())?;
+    if view::is_person() {
+        view::started(action);
+    }
     execute_started_worker(action, &job, approve, &writer)
 }
 
@@ -367,6 +391,13 @@ fn execute_started_worker(
         |stdout| writer.complete(action, stdout),
         |message| writer.fail(action, message),
     )?;
+    if view::is_person() {
+        let project = JobStore::open(&job.workspace, &job.id)
+            .and_then(|store| store.project())
+            .map_err(|error| error.to_string())?;
+        view::finished(action, job, &project);
+        return Ok(ExitCode::SUCCESS);
+    }
     std::io::stdout()
         .write_all(&output)
         .map_err(|error| error.to_string())?;
@@ -421,10 +452,19 @@ fn worker_output(
 }
 
 fn main() -> ExitCode {
-    let result = match Cli::parse().command {
+    let command = match Cli::try_parse() {
+        Ok(cli) => cli.command,
+        Err(error) => return usage(&error),
+    };
+    let (step, step_job) = command.step();
+    let result = match command {
         Action::Init { path } => soulforge_core::init_workspace(&path)
             .map(|()| {
-                println!("Created workspace at {}", path.display());
+                if view::is_person() {
+                    view::created(&path);
+                } else {
+                    println!("Created workspace at {}", path.display());
+                }
                 ExitCode::SUCCESS
             })
             .map_err(|error| format!("Cannot create workspace at {}: {error}", path.display())),
@@ -435,7 +475,11 @@ fn main() -> ExitCode {
         } => validate(&manifest, kind, json),
         Action::Import { job, source } => JobStore::import(&job.workspace, &job.id, &source)
             .map(|store| {
-                println!("{}", store.manifest_path().display());
+                if view::is_person() {
+                    view::imported(&job, &source);
+                } else {
+                    println!("{}", store.manifest_path().display());
+                }
                 ExitCode::SUCCESS
             })
             .map_err(|error| error.to_string()),
@@ -453,6 +497,8 @@ fn main() -> ExitCode {
                     "{}",
                     serde_json::to_string_pretty(&project).map_err(|error| error.to_string())?
                 );
+            } else if view::is_person() {
+                view::status(&job, &project);
             } else {
                 println!(
                     "Job {} / {:?}\nSource SHA-256 {}\nRevision {}",
@@ -713,13 +759,40 @@ fn main() -> ExitCode {
             Ok(())
         }),
         Action::Draft(job) => worker(JobAction::Draft, job, false),
+        Action::Review(job) => inspect(&job, |store| view::review(&job, &store)),
         Action::Verify(review) => worker(JobAction::Verify, review.job, review.approve),
         Action::Export(review) => worker(JobAction::Export, review.job, review.approve),
     };
     result.unwrap_or_else(|message| {
-        eprintln!("{message}");
+        if view::is_person() {
+            view::failed(&message, step, step_job.as_ref());
+        } else {
+            eprintln!("{message}");
+        }
         ExitCode::FAILURE
     })
+}
+
+/// Same text and exit codes as `Cli::parse`, plus a short guide for people.
+fn usage(error: &clap::Error) -> ExitCode {
+    use clap::error::ErrorKind;
+    let mut arguments = std::env::args_os().skip(1);
+    let first = arguments.next();
+    let short = first.is_none() || (first.is_some_and(|a| a == "-h") && arguments.next().is_none());
+    if view::is_person() && short {
+        view::welcome();
+    } else {
+        let _ = error.print();
+        if view::is_person()
+            && error.kind() == ErrorKind::MissingRequiredArgument
+            && std::env::args_os()
+                .nth(1)
+                .is_some_and(|a| a == "verify" || a == "export")
+        {
+            view::needs_approval();
+        }
+    }
+    ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(2))
 }
 
 fn inspect(
