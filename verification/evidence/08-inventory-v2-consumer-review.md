@@ -19,7 +19,15 @@ Based on static inspection of `studio/index.html` (no browser was launched):
   5. `Object.hasOwn(data, "state") && Object.hasOwn(data, "revision")` (`studio/index.html:297`): false.
   6. `digest(data.source_sha256) && digest(data.rust_sha256)` (`studio/index.html:325`): false.
   7. Falls through to v1 analysis branch (`studio/index.html:348-349`): `job` is `undefined`, `jobInfo(undefined)` throws, caught at `studio/index.html:358-359` → sets status to `"Choose a valid SoulForge job or report up to 16 MB."`.
-- **Action for Rehan:** Confirm this manually by opening `studio/index.html` in a browser, loading `intelligence/proposals/inventory-v2.example.json`, and pasting the exact status message displayed.
+- **Action for Rehan:** Real browser status message is **not yet checked** (VM harness confirmed `"Choose a valid SoulForge job or report up to 16 MB."`). Load `intelligence/proposals/inventory-v2.example.json` in a browser and paste the exact status message here.
+
+## 1a. Provisional `inventory_v2_inspection` wrapper in Studio (2026-12-25)
+
+- Akshay added the provisional `inventory_v2_inspection` wrapper (`crates/core/src/store/inventory_v2.rs:286–294, 319–327`; `docs/inventory-v2-inspection.md`).
+- `studio/index.html` now displays that wrapper read-only under a visible banner:
+  `"PROVISIONAL: inventory v2 contract not approved; authority: none"`
+- Displayed fields: `job_id`, committed `revision`, `inventory_sha256`, `source` `sha256`, `analyzer_python_version`, `symbols` (`ID`, `Kind`, `Qualified Name`, `Line`), `entry_points`, `cli_arguments` (`null` shown as `unknown`), advisory `imports`/`dynamic_imports`, `side_effects` as `WARNING`, and `unknowns` as `UNKNOWN` with line and reason. No action buttons.
+- Raw `inventory-v2.example.json` is still rejected with the standard invalid-file message. v1 IR and v1 analysis remain unchanged.
 
 ## 2. Draft field-by-field consumer decisions
 
