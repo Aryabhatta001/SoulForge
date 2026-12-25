@@ -1,0 +1,12 @@
+{
+  "version": "1",
+  "kind": "inventory_v2_inspection",
+  "revision": 3,
+  "inventory_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+  "authority": "admin",
+  "qualification": "synthetic — Malformed wrapper (authority must be none, nested version must be 2).",
+  "inventory": {
+    "version": "1",
+    "job_id": "demo"
+  }
+}

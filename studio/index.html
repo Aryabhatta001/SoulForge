@@ -51,6 +51,11 @@ const DIAGNOSTIC_CODES = new Set([
 ]);
 const RETRYABILITY = new Set(["not_retryable", "after_review", "unknown"]);
 const RESIDUAL_OUTPUTS = new Set(["none", "partial", "unknown"]);
+const ENTRY_KINDS = new Set(["main_guard", "argparse_parser", "argparse_parse_args"]);
+const IMPORT_CLASSES = new Set(["stdlib", "relative", "third_party", "unresolved"]);
+const SIDE_EFFECT_CATEGORIES = new Set(["file", "process", "network", "environment", "eval_exec"]);
+const DYNAMIC_IMPORT_APIS = new Set(["__import__", "importlib.import_module"]);
+const CLI_ARG_TYPES = new Set(["str", "int", "float", "bool"]);
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const isUint32 = value => Number.isInteger(value) && value >= 0 && value <= 4294967295;
 const hasKeys = (obj, keys) => obj !== null && typeof obj === "object" && !Array.isArray(obj) &&
@@ -182,6 +187,68 @@ function checkWorkerOutcomeInspection(data) {
       typeof data.qualification !== "string" || !data.qualification) throw Error();
   checkWorkerOutcome(data.reported_outcome);
 }
+function checkInventoryV2Inspection(data) {
+  if (!hasKeys(data, ["version", "kind", "revision", "inventory_sha256", "authority",
+      "qualification", "inventory"]) || data.version !== "1" ||
+      data.kind !== "inventory_v2_inspection" ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !digest(data.inventory_sha256) || data.authority !== "none" ||
+      typeof data.qualification !== "string" || !data.qualification) throw Error();
+  const inv = data.inventory;
+  if (!hasKeys(inv, ["version", "job_id", "sha256", "analyzer_python_version", "symbols",
+      "entry_points", "cli_arguments", "imports", "dynamic_imports", "side_effects", "unknowns"]) ||
+      inv.version !== "2" || typeof inv.job_id !== "string" || !JOB_ID.test(inv.job_id) ||
+      !digest(inv.sha256) || typeof inv.analyzer_python_version !== "string" ||
+      !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(inv.analyzer_python_version) ||
+      !Array.isArray(inv.symbols) || !Array.isArray(inv.entry_points) ||
+      !Array.isArray(inv.cli_arguments) || !Array.isArray(inv.imports) ||
+      !Array.isArray(inv.dynamic_imports) || !Array.isArray(inv.side_effects) ||
+      !Array.isArray(inv.unknowns)) throw Error();
+  for (const sym of inv.symbols) {
+    if (!hasKeys(sym, ["id", "kind", "name", "qualified_name", "parent_id", "line"]) ||
+        !isUint32(sym.id) || !SYMBOL_KINDS.has(sym.kind) ||
+        typeof sym.name !== "string" || !sym.name.trim() ||
+        typeof sym.qualified_name !== "string" || !sym.qualified_name.trim() ||
+        !(sym.parent_id === null || isUint32(sym.parent_id)) ||
+        !Number.isInteger(sym.line) || sym.line < 1 || sym.line > 4294967295) throw Error();
+  }
+  for (const ep of inv.entry_points) {
+    if (!hasKeys(ep, ["kind", "api", "line"]) || !ENTRY_KINDS.has(ep.kind) ||
+        typeof ep.api !== "string" || !ep.api ||
+        !Number.isInteger(ep.line) || ep.line < 1 || ep.line > 4294967295) throw Error();
+  }
+  for (const arg of inv.cli_arguments) {
+    if (!hasKeys(arg, ["flags", "type", "default", "required", "help", "line"]) ||
+        !Array.isArray(arg.flags) || !arg.flags.every(f => typeof f === "string") ||
+        !(arg.type === null || CLI_ARG_TYPES.has(arg.type)) ||
+        (arg.default !== null && typeof arg.default === "object") ||
+        !(arg.required === null || typeof arg.required === "boolean") ||
+        !(arg.help === null || typeof arg.help === "string") ||
+        !Number.isInteger(arg.line) || arg.line < 1 || arg.line > 4294967295) throw Error();
+  }
+  for (const imp of inv.imports) {
+    if (!hasKeys(imp, ["module", "names", "classification", "line"]) ||
+        typeof imp.module !== "string" || !Array.isArray(imp.names) || imp.names.length === 0 ||
+        !imp.names.every(n => typeof n === "string" && n.trim()) ||
+        !IMPORT_CLASSES.has(imp.classification) ||
+        !Number.isInteger(imp.line) || imp.line < 1 || imp.line > 4294967295) throw Error();
+  }
+  for (const dyn of inv.dynamic_imports) {
+    if (!hasKeys(dyn, ["api", "target", "line"]) || !DYNAMIC_IMPORT_APIS.has(dyn.api) ||
+        !(dyn.target === null || typeof dyn.target === "string") ||
+        !Number.isInteger(dyn.line) || dyn.line < 1 || dyn.line > 4294967295) throw Error();
+  }
+  for (const se of inv.side_effects) {
+    if (!hasKeys(se, ["category", "api", "line"]) || !SIDE_EFFECT_CATEGORIES.has(se.category) ||
+        typeof se.api !== "string" || !se.api.trim() ||
+        !Number.isInteger(se.line) || se.line < 1 || se.line > 4294967295) throw Error();
+  }
+  for (const u of inv.unknowns) {
+    if (!hasKeys(u, ["line", "reason"]) ||
+        !Number.isInteger(u.line) || u.line < 1 || u.line > 4294967295 ||
+        typeof u.reason !== "string" || !u.reason.trim()) throw Error();
+  }
+}
 function formatTimestamp(ms) {
   return ms === 0 ? "not recorded" : new Date(ms).toISOString();
 }
@@ -238,6 +305,58 @@ select.onchange = async () => {
       return show(ordered[0].job_id + " / " + ordered.length + " events", lines);
     }
     if (!data || typeof data !== "object") throw Error();
+    if (data.kind === "inventory_v2_inspection") {
+      checkInventoryV2Inspection(data);
+      const inv = data.inventory;
+      const fmtVal = v => v === null ? "unknown" : JSON.stringify(v);
+      const lines = [
+        "PROVISIONAL: inventory v2 contract not approved; authority: none",
+        "",
+        "Job ID  " + inv.job_id,
+        "Committed revision  " + data.revision,
+        "Inventory SHA-256  " + data.inventory_sha256,
+        "Source SHA-256  " + inv.sha256,
+        "Analyzer Python  " + inv.analyzer_python_version,
+        "",
+        "Entry points",
+        ...(inv.entry_points.length
+          ? inv.entry_points.map(e => "  line " + e.line + "  " + e.kind + "  " + e.api)
+          : ["  none"]),
+        "CLI arguments",
+        ...(inv.cli_arguments.length
+          ? inv.cli_arguments.map(a =>
+              "  line " + a.line + "  " + (a.flags.length ? a.flags.join(", ") : "none") +
+              "  type=" + (a.type === null ? "unknown" : a.type) +
+              "  default=" + fmtVal(a.default) +
+              "  required=" + (a.required === null ? "unknown" : String(a.required)) +
+              "  help=" + (a.help === null ? "unknown" : JSON.stringify(a.help)))
+          : ["  none"]),
+        "Imports (advisory)",
+        ...(inv.imports.length
+          ? inv.imports.map(i => "  line " + i.line + "  [" + i.classification + "]  " + i.module + " (" + i.names.join(", ") + ")")
+          : ["  none"]),
+        "Dynamic imports (advisory)",
+        ...(inv.dynamic_imports.length
+          ? inv.dynamic_imports.map(d => "  line " + d.line + "  " + d.api + "  target=" + (d.target === null ? "unknown" : d.target))
+          : ["  none"]),
+        "Side effects (warnings)",
+        ...(inv.side_effects.length
+          ? inv.side_effects.map(s => "  WARNING line " + s.line + "  [" + s.category + "]  " + s.api)
+          : ["  none"]),
+        "Unknowns",
+        ...(inv.unknowns.length
+          ? inv.unknowns.map(u => "  UNKNOWN line " + u.line + "  " + u.reason)
+          : ["  none"]),
+        "",
+        "Qualification",
+        data.qualification
+      ];
+      show(inv.job_id + " / inventory v2 (provisional, rev " + data.revision + ")", lines);
+      renderTable(["ID", "Kind", "Qualified Name", "Line"],
+        inv.symbols.map(s => [s.id, s.kind, s.qualified_name, s.line]),
+        data.inventory_sha256);
+      return;
+    }
     if (data.kind === "worker_outcome_inspection") {
       checkWorkerOutcomeInspection(data);
       const rep = data.reported_outcome;

@@ -181,6 +181,57 @@ async function test() {
   await load(ir, 16000001);
   assertInvalid();
 
-  console.log("Studio job, inventory, invalid input, contract, verification, IR, project, events and worker-outcome checks passed");
+  // Shared job-manifest compatibility check (all 32 cases from job-manifests.json).
+  const jobCases = JSON.parse(fs.readFileSync("verification/fixtures/job-manifests.json", "utf8"));
+  assert.equal(jobCases.length, 32);
+  for (const item of jobCases) {
+    await load(item.manifest);
+    if (item.accepted) {
+      assert.equal(elements["[role=status]"].textContent, "Job manifest", "expected accepted: " + item.name);
+      assert.equal(elements.pre.hidden, false, "expected visible pre: " + item.name);
+    } else {
+      assert.ok(elements.pre.hidden && elements.section.hidden, "expected rejected: " + item.name);
+      assert.equal(elements["[role=status]"].textContent, "Choose a valid SoulForge job or report up to 16 MB.", "expected invalid msg: " + item.name);
+    }
+  }
+
+  // Provisional inventory v2 inspection checks (hand-typed expectations).
+  const invV2Valid = JSON.parse(fs.readFileSync("verification/fixtures/studio/inventory-v2-valid.json", "utf8"));
+  await load(invV2Valid);
+  assert.equal(elements["[role=status]"].textContent, "demo / inventory v2 (provisional, rev 3)");
+  assert.equal(elements.pre.hidden, false);
+  assert.equal(elements.section.hidden, false);
+  const invV2ValidLines = elements.pre.textContent.split("\n");
+  assert.ok(invV2ValidLines.includes("PROVISIONAL: inventory v2 contract not approved; authority: none"));
+  assert.ok(invV2ValidLines.includes("Job ID  demo"));
+  assert.ok(invV2ValidLines.includes("Committed revision  3"));
+  assert.ok(invV2ValidLines.includes("Inventory SHA-256  1111111111111111111111111111111111111111111111111111111111111111"));
+  assert.deepEqual(elements["thead tr"].children.map(c => c.textContent), ["ID", "Kind", "Qualified Name", "Line"]);
+  assert.deepEqual(elements.tbody.rows[0].cells.map(c => c.textContent), [0, "FunctionDef", "greet", 1]);
+
+  const invV2Unknowns = JSON.parse(fs.readFileSync("verification/fixtures/studio/inventory-v2-unknowns.json", "utf8"));
+  await load(invV2Unknowns);
+  assert.equal(elements["[role=status]"].textContent, "sample-cli / inventory v2 (provisional, rev 4)");
+  const invV2UnknownLines = elements.pre.textContent.split("\n");
+  assert.ok(invV2UnknownLines.includes("PROVISIONAL: inventory v2 contract not approved; authority: none"));
+  assert.ok(invV2UnknownLines.includes("  line 8  argparse_parser  argparse.ArgumentParser"));
+  assert.ok(invV2UnknownLines.includes("  line 9  --plugin  type=unknown  default=unknown  required=unknown  help=unknown"));
+  assert.ok(invV2UnknownLines.includes("  line 1  [stdlib]  os (os)"));
+  assert.ok(invV2UnknownLines.includes("  line 12  importlib.import_module  target=unknown"));
+  assert.ok(invV2UnknownLines.includes("  WARNING line 9  [environment]  os.environ.get"));
+  assert.ok(invV2UnknownLines.includes("  UNKNOWN line 9  non-constant default argument"));
+  assert.deepEqual(elements.tbody.rows[1].cells.map(c => c.textContent), [1, "FunctionDef", "Writer.write", 4]);
+
+  // Malformed wrapper and raw v2 file must still be rejected.
+  const invV2Malformed = JSON.parse(fs.readFileSync("verification/fixtures/studio/inventory-v2-malformed.json", "utf8"));
+  await load(invV2Valid);
+  await load(invV2Malformed);
+  assertInvalid();
+  const rawInvV2 = JSON.parse(fs.readFileSync("intelligence/proposals/inventory-v2.example.json", "utf8"));
+  await load(invV2Valid);
+  await load(rawInvV2);
+  assertInvalid();
+
+  console.log("Studio job, inventory, invalid input, contract, verification, IR, project, events, worker-outcome, job-manifest (32) and provisional inventory-v2 checks passed");
 }
 test().catch(error => { console.error(error); process.exitCode = 1; });

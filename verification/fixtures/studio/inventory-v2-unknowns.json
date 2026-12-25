@@ -1,0 +1,77 @@
+{
+  "version": "1",
+  "kind": "inventory_v2_inspection",
+  "revision": 4,
+  "inventory_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+  "authority": "none",
+  "qualification": "synthetic — Provisional draft inspection sample with unknowns, CLI args, imports, and side effects.",
+  "inventory": {
+    "version": "2",
+    "job_id": "sample-cli",
+    "sha256": "356ec3847cc2c7c07b95c52f5da0a9076ef2b0ab379831398b59dce1ed91f16c",
+    "analyzer_python_version": "3.13.14",
+    "symbols": [
+      {
+        "id": 0,
+        "kind": "ClassDef",
+        "name": "Writer",
+        "qualified_name": "Writer",
+        "parent_id": null,
+        "line": 3
+      },
+      {
+        "id": 1,
+        "kind": "FunctionDef",
+        "name": "write",
+        "qualified_name": "Writer.write",
+        "parent_id": 0,
+        "line": 4
+      }
+    ],
+    "entry_points": [
+      {
+        "kind": "argparse_parser",
+        "api": "argparse.ArgumentParser",
+        "line": 8
+      }
+    ],
+    "cli_arguments": [
+      {
+        "flags": ["--plugin"],
+        "type": null,
+        "default": null,
+        "required": null,
+        "help": null,
+        "line": 9
+      }
+    ],
+    "imports": [
+      {
+        "module": "os",
+        "names": ["os"],
+        "classification": "stdlib",
+        "line": 1
+      }
+    ],
+    "dynamic_imports": [
+      {
+        "api": "importlib.import_module",
+        "target": null,
+        "line": 12
+      }
+    ],
+    "side_effects": [
+      {
+        "category": "environment",
+        "api": "os.environ.get",
+        "line": 9
+      }
+    ],
+    "unknowns": [
+      {
+        "line": 9,
+        "reason": "non-constant default argument"
+      }
+    ]
+  }
+}
