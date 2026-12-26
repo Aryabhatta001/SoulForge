@@ -51,7 +51,18 @@ const DIAGNOSTIC_CODES = new Set([
 ]);
 const RETRYABILITY = new Set(["not_retryable", "after_review", "unknown"]);
 const RESIDUAL_OUTPUTS = new Set(["none", "partial", "unknown"]);
+const ENTRY_KINDS = new Set(["main_guard", "argparse_parser", "argparse_parse_args"]);
+const IMPORT_CLASSES = new Set(["stdlib", "relative", "third_party", "unresolved"]);
+const SIDE_EFFECT_CATEGORIES = new Set(["file", "process", "network", "environment", "eval_exec"]);
+const DYNAMIC_IMPORT_APIS = new Set(["__import__", "importlib.import_module"]);
+const CLI_ARG_TYPES = new Set(["str", "int", "float", "bool"]);
+const UNCOMMITTED_OUTPUTS = new Set(["analysis_directory", "draft_directory", "archive"]);
+const RECOVERY_RECS = new Set(["no_issue_observed", "review_lock", "use_fresh_job", "review_failure"]);
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const isImageId = value => typeof value === "string" && value.startsWith("sha256:") && digest(value.slice(7));
+const isPosFinite = value => typeof value === "number" && Number.isFinite(value) && value > 0;
+const isNonNegFinite = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
+const nullUnknown = value => value === null ? "unknown" : String(value);
 const isUint32 = value => Number.isInteger(value) && value >= 0 && value <= 4294967295;
 const hasKeys = (obj, keys) => obj !== null && typeof obj === "object" && !Array.isArray(obj) &&
   Object.keys(obj).length === keys.length && keys.every(key => Object.hasOwn(obj, key));
@@ -182,6 +193,278 @@ function checkWorkerOutcomeInspection(data) {
       typeof data.qualification !== "string" || !data.qualification) throw Error();
   checkWorkerOutcome(data.reported_outcome);
 }
+function checkInventoryV2Inspection(data) {
+  if (!hasKeys(data, ["version", "kind", "revision", "inventory_sha256", "authority",
+      "qualification", "inventory"]) || data.version !== "1" ||
+      data.kind !== "inventory_v2_inspection" ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !digest(data.inventory_sha256) || data.authority !== "none" ||
+      typeof data.qualification !== "string" || !data.qualification) throw Error();
+  const inv = data.inventory;
+  if (!hasKeys(inv, ["version", "job_id", "sha256", "analyzer_python_version", "symbols",
+      "entry_points", "cli_arguments", "imports", "dynamic_imports", "side_effects", "unknowns"]) ||
+      inv.version !== "2" || typeof inv.job_id !== "string" || !JOB_ID.test(inv.job_id) ||
+      !digest(inv.sha256) || typeof inv.analyzer_python_version !== "string" ||
+      !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(inv.analyzer_python_version) ||
+      !Array.isArray(inv.symbols) || !Array.isArray(inv.entry_points) ||
+      !Array.isArray(inv.cli_arguments) || !Array.isArray(inv.imports) ||
+      !Array.isArray(inv.dynamic_imports) || !Array.isArray(inv.side_effects) ||
+      !Array.isArray(inv.unknowns)) throw Error();
+  for (const sym of inv.symbols) {
+    if (!hasKeys(sym, ["id", "kind", "name", "qualified_name", "parent_id", "line"]) ||
+        !isUint32(sym.id) || !SYMBOL_KINDS.has(sym.kind) ||
+        typeof sym.name !== "string" || !sym.name.trim() ||
+        typeof sym.qualified_name !== "string" || !sym.qualified_name.trim() ||
+        !(sym.parent_id === null || isUint32(sym.parent_id)) ||
+        !Number.isInteger(sym.line) || sym.line < 1 || sym.line > 4294967295) throw Error();
+  }
+  for (const ep of inv.entry_points) {
+    if (!hasKeys(ep, ["kind", "api", "line"]) || !ENTRY_KINDS.has(ep.kind) ||
+        typeof ep.api !== "string" || !ep.api ||
+        !Number.isInteger(ep.line) || ep.line < 1 || ep.line > 4294967295) throw Error();
+  }
+  for (const arg of inv.cli_arguments) {
+    if (!hasKeys(arg, ["flags", "type", "default", "required", "help", "line"]) ||
+        !Array.isArray(arg.flags) || !arg.flags.every(f => typeof f === "string") ||
+        !(arg.type === null || CLI_ARG_TYPES.has(arg.type)) ||
+        (arg.default !== null && typeof arg.default === "object") ||
+        !(arg.required === null || typeof arg.required === "boolean") ||
+        !(arg.help === null || typeof arg.help === "string") ||
+        !Number.isInteger(arg.line) || arg.line < 1 || arg.line > 4294967295) throw Error();
+  }
+  for (const imp of inv.imports) {
+    if (!hasKeys(imp, ["module", "names", "classification", "line"]) ||
+        typeof imp.module !== "string" || !Array.isArray(imp.names) || imp.names.length === 0 ||
+        !imp.names.every(n => typeof n === "string" && n.trim()) ||
+        !IMPORT_CLASSES.has(imp.classification) ||
+        !Number.isInteger(imp.line) || imp.line < 1 || imp.line > 4294967295) throw Error();
+  }
+  for (const dyn of inv.dynamic_imports) {
+    if (!hasKeys(dyn, ["api", "target", "line"]) || !DYNAMIC_IMPORT_APIS.has(dyn.api) ||
+        !(dyn.target === null || typeof dyn.target === "string") ||
+        !Number.isInteger(dyn.line) || dyn.line < 1 || dyn.line > 4294967295) throw Error();
+  }
+  for (const se of inv.side_effects) {
+    if (!hasKeys(se, ["category", "api", "line"]) || !SIDE_EFFECT_CATEGORIES.has(se.category) ||
+        typeof se.api !== "string" || !se.api.trim() ||
+        !Number.isInteger(se.line) || se.line < 1 || se.line > 4294967295) throw Error();
+  }
+  for (const u of inv.unknowns) {
+    if (!hasKeys(u, ["line", "reason"]) ||
+        !Number.isInteger(u.line) || u.line < 1 || u.line > 4294967295 ||
+        typeof u.reason !== "string" || !u.reason.trim()) throw Error();
+  }
+}
+function checkBehaviorObj(b) {
+  if (!hasKeys(b, ["version", "target", "stdout", "stderr", "exit_code", "evidence",
+      "source_sha256", "rust_sha256"]) || b.version !== "1" || b.target !== "linux-utf8" ||
+      typeof b.stdout !== "string" || b.stderr !== "" || b.exit_code !== 0 ||
+      !Array.isArray(b.evidence) || b.evidence.length === 0 ||
+      !digest(b.source_sha256) || !digest(b.rust_sha256)) throw Error();
+  for (const row of b.evidence) {
+    if (!hasKeys(row, ["line", "stdout"]) || !Number.isInteger(row.line) || row.line < 1 ||
+        typeof row.stdout !== "string") throw Error();
+  }
+}
+function checkReviewPlan(data) {
+  const keys = Object.keys(data);
+  const allowed = new Set(["version", "job_id", "revision", "state", "source", "artifacts",
+    "behavior", "expected_stdout_sha256", "prior_verification", "native_assembly", "qualification"]);
+  const required = ["version", "job_id", "revision", "state", "source", "artifacts",
+    "behavior", "expected_stdout_sha256", "prior_verification", "qualification"];
+  if (!keys.every(k => allowed.has(k)) || !required.every(k => Object.hasOwn(data, k)) ||
+      data.version !== "1" || typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !STATES.has(data.state) || !Array.isArray(data.artifacts) || data.artifacts.length > 5 ||
+      !digest(data.expected_stdout_sha256) ||
+      typeof data.qualification !== "string" || !data.qualification) throw Error();
+  checkSource(data.source);
+  for (const a of data.artifacts) checkArtifact(a);
+  checkBehaviorObj(data.behavior);
+  if (data.prior_verification !== null) checkVerification(data.prior_verification);
+}
+function checkAttemptPlan(data) {
+  if (!hasKeys(data, ["version", "job_id", "revision", "source_sha256", "action",
+      "requested_max_attempts", "started", "succeeded", "failed", "unfinished",
+      "remaining", "exhausted", "state_allows_action", "blockers", "authority", "qualification"]) ||
+      data.version !== "1" || typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !digest(data.source_sha256) || !ACTIONS.has(data.action) ||
+      !Number.isInteger(data.requested_max_attempts) || data.requested_max_attempts < 1 ||
+      data.requested_max_attempts > 32 ||
+      !Number.isInteger(data.started) || data.started < 0 ||
+      !Number.isInteger(data.succeeded) || data.succeeded < 0 ||
+      !Number.isInteger(data.failed) || data.failed < 0 ||
+      typeof data.unfinished !== "boolean" ||
+      !Number.isInteger(data.remaining) || data.remaining < 0 ||
+      typeof data.exhausted !== "boolean" ||
+      typeof data.state_allows_action !== "boolean" ||
+      !Array.isArray(data.blockers) || !data.blockers.every(b => typeof b === "string" && b) ||
+      data.authority !== "none" ||
+      typeof data.qualification !== "string" || !data.qualification) throw Error();
+}
+function checkRecoveryPlan(data) {
+  if (!hasKeys(data, ["version", "job_id", "revision", "state", "unfinished_action",
+      "recorded_failure", "lock_observed", "uncommitted_outputs", "recommendation"]) ||
+      data.version !== "1" || typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !STATES.has(data.state) ||
+      !(data.unfinished_action === null || ACTIONS.has(data.unfinished_action)) ||
+      typeof data.lock_observed !== "boolean" ||
+      !Array.isArray(data.uncommitted_outputs) ||
+      !data.uncommitted_outputs.every(o => UNCOMMITTED_OUTPUTS.has(o)) ||
+      !RECOVERY_RECS.has(data.recommendation)) throw Error();
+  if (data.recorded_failure !== null) {
+    if (!hasKeys(data.recorded_failure, ["action", "message"]) ||
+        !ACTIONS.has(data.recorded_failure.action) ||
+        typeof data.recorded_failure.message !== "string") throw Error();
+  }
+}
+const LESSON_KINDS = new Set(["preserve_verified_output", "review_before_retry", "preserve_input_and_lock"]);
+const LESSON_STATUS = {
+  proposed: "proposed (retained metadata; not approved for reuse)",
+  stale: "stale (job or verification changed; not reusable)",
+  expired: "expired (not reusable)",
+  revoked: "revoked (evidence retained; not reusable)"
+};
+const LESSON_ID = /^[a-f0-9]{32}$/;
+function checkExperienceReport(data) {
+  if (!hasKeys(data, ["version", "job_id", "revision", "proposals", "authority", "qualification"]) ||
+      data.version !== "1" || typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 ||
+      !Array.isArray(data.proposals) || data.proposals.length > 16 ||
+      data.authority !== "none" || typeof data.qualification !== "string" || !data.qualification) throw Error();
+  const ids = new Set();
+  for (const p of data.proposals) {
+    if (!hasKeys(p, ["lesson_id", "event_id", "proposal_sha256", "job_revision", "verification_revision",
+        "strategy_version", "kind", "expires_at_ms", "status"]) ||
+        !LESSON_ID.test(p.lesson_id) || !LESSON_ID.test(p.event_id) || p.lesson_id === p.event_id ||
+        ids.has(p.lesson_id) || !digest(p.proposal_sha256) ||
+        !Number.isInteger(p.job_revision) || p.job_revision < 1 ||
+        !Number.isInteger(p.verification_revision) || p.verification_revision < 1 ||
+        p.verification_revision > p.job_revision ||
+        typeof p.strategy_version !== "string" || !/^[a-z][a-z0-9_-]{0,47}$/.test(p.strategy_version) ||
+        !LESSON_KINDS.has(p.kind) || !Number.isSafeInteger(p.expires_at_ms) || p.expires_at_ms < 1 ||
+        !Object.hasOwn(LESSON_STATUS, p.status)) throw Error();
+    ids.add(p.lesson_id);
+  }
+}
+const GRAPH_BLOCKERS = new Set(["cyclic_module_graph", "dependency_not_exact_allowlist_match", "unresolved_imports",
+  "source_bundle_and_dependency_provenance_unverified", "dependency_provenance_unverified",
+  "human_and_consumer_review_required"]);
+const GRAPH_KEY = /^[a-z][a-z0-9_]{0,63}$/;
+const ADAPTER_STATUS = new Set(["narrow_preview", "fixture_assembly_only", "unsupported"]);
+function checkDependency(d) {
+  if (!hasKeys(d, ["name", "version", "sha256", "license"]) || typeof d.name !== "string" || !d.name ||
+      typeof d.version !== "string" || !/^\d+\.\d+\.\d+$/.test(d.version) || !digest(d.sha256) ||
+      typeof d.license !== "string" || !d.license) throw Error();
+}
+function checkGraphPlan(plan) {
+  if (!hasKeys(plan, ["version", "graph_sha256", "entry_module", "module_evidence", "dependency_order",
+      "matched_allowlist", "unmatched_dependencies", "unresolved_imports", "blockers", "authority", "qualification"]) ||
+      plan.version !== "1" || !digest(plan.graph_sha256) || !GRAPH_KEY.test(plan.entry_module) ||
+      !Array.isArray(plan.module_evidence) || plan.module_evidence.length < 1 || plan.module_evidence.length > 64 ||
+      !Array.isArray(plan.matched_allowlist) || !Array.isArray(plan.unmatched_dependencies) ||
+      !Array.isArray(plan.unresolved_imports) || !plan.unresolved_imports.every(s => GRAPH_KEY.test(s)) ||
+      !Array.isArray(plan.blockers) || !plan.blockers.every(b => GRAPH_BLOCKERS.has(b)) ||
+      !plan.blockers.includes("human_and_consumer_review_required") ||
+      plan.authority !== "none" || typeof plan.qualification !== "string" || !plan.qualification) throw Error();
+  const ids = new Set();
+  for (const m of plan.module_evidence) {
+    if (!hasKeys(m, ["id", "relative_path", "source_sha256"]) || !GRAPH_KEY.test(m.id) || ids.has(m.id) ||
+        typeof m.relative_path !== "string" || !m.relative_path || m.relative_path.startsWith("/") ||
+        m.relative_path.split("/").includes("..") || !digest(m.source_sha256)) throw Error();
+    ids.add(m.id);
+  }
+  if (!ids.has(plan.entry_module)) throw Error();
+  if (plan.dependency_order === null) {
+    if (!plan.blockers.includes("cyclic_module_graph")) throw Error();
+  } else if (!Array.isArray(plan.dependency_order) || plan.dependency_order.length !== ids.size ||
+      new Set(plan.dependency_order).size !== ids.size || !plan.dependency_order.every(id => ids.has(id)) ||
+      plan.blockers.includes("cyclic_module_graph")) throw Error();
+  plan.matched_allowlist.forEach(checkDependency);
+  plan.unmatched_dependencies.forEach(checkDependency);
+  if ((plan.unmatched_dependencies.length > 0) !== plan.blockers.includes("dependency_not_exact_allowlist_match") ||
+      (plan.unresolved_imports.length > 0) !== plan.blockers.includes("unresolved_imports")) throw Error();
+}
+function checkAdapterRegistry(data) {
+  if (!hasKeys(data, ["version", "adapters", "authority"]) || data.version !== "1" || data.authority !== "none" ||
+      !Array.isArray(data.adapters) || data.adapters.length < 1 || data.adapters.length > 64) throw Error();
+  const ids = new Set();
+  for (const a of data.adapters) {
+    if (!hasKeys(a, ["id", "scope", "status"]) || !GRAPH_KEY.test(a.id) || ids.has(a.id) ||
+        typeof a.scope !== "string" || !a.scope || !ADAPTER_STATUS.has(a.status)) throw Error();
+    ids.add(a.id);
+  }
+}
+function checkTimingSummary(s) {
+  if (!hasKeys(s, ["count", "min_ms", "median_ms", "max_ms"]) ||
+      !Number.isInteger(s.count) || s.count < 1 ||
+      !isPosFinite(s.min_ms) || !isPosFinite(s.median_ms) || !isPosFinite(s.max_ms)) throw Error();
+}
+function checkImplTiming(impl, requireCompile) {
+  if (!hasKeys(impl, ["image_id", "tag", "empty_container", "workload_container",
+      "first_command", "subsequent_commands", "compilation"]) ||
+      !isImageId(impl.image_id) || typeof impl.tag !== "string" || !impl.tag) throw Error();
+  checkTimingSummary(impl.empty_container);
+  checkTimingSummary(impl.workload_container);
+  checkTimingSummary(impl.first_command);
+  checkTimingSummary(impl.subsequent_commands);
+  if (requireCompile) {
+    if (impl.compilation === null) throw Error();
+    checkTimingSummary(impl.compilation);
+  } else if (impl.compilation !== null) {
+    throw Error();
+  }
+}
+function checkBenchmarkReport(data) {
+  if (!hasKeys(data, ["version", "job_id", "revision", "source_sha256", "rust_sha256",
+      "verified_stdout_sha256", "evidence_sha256", "python", "rust", "qualification"]) ||
+      data.version !== "1" || typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !digest(data.source_sha256) || !digest(data.rust_sha256) ||
+      !digest(data.verified_stdout_sha256) || !digest(data.evidence_sha256) ||
+      typeof data.qualification !== "string" || !data.qualification) throw Error();
+  checkImplTiming(data.python, false);
+  checkImplTiming(data.rust, true);
+}
+function checkResourceSummary(s) {
+  if (!hasKeys(s, ["count", "min", "median", "max"]) ||
+      !Number.isInteger(s.count) || s.count < 1 ||
+      !isNonNegFinite(s.min) || !isNonNegFinite(s.median) || !isNonNegFinite(s.max)) throw Error();
+}
+function checkResourceImpl(impl) {
+  if (!hasKeys(impl, ["run_ids", "startup_ms", "footprint_bytes", "initial_private_bytes",
+      "peak_private_bytes", "initial_working_set_bytes", "peak_working_set_bytes",
+      "cpu_ms", "peak_process_count"]) ||
+      !Array.isArray(impl.run_ids) || impl.run_ids.length === 0 ||
+      !impl.run_ids.every(r => typeof r === "string" && HEX32.test(r))) throw Error();
+  for (const key of ["startup_ms", "footprint_bytes", "initial_private_bytes",
+      "peak_private_bytes", "initial_working_set_bytes", "peak_working_set_bytes",
+      "cpu_ms", "peak_process_count"]) {
+    checkResourceSummary(impl[key]);
+  }
+}
+function checkResourceReport(data) {
+  if (!hasKeys(data, ["version", "job_id", "revision", "evidence_sha256", "source_sha256",
+      "rust_sha256", "verified_stdout_sha256", "workload_sha256", "environment_sha256",
+      "toolchain_id", "hardware", "os", "power_mode", "workload", "sampler_version",
+      "modes", "qualification"]) ||
+      data.version !== "1" || typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !digest(data.evidence_sha256) || !digest(data.source_sha256) ||
+      !digest(data.rust_sha256) || !digest(data.verified_stdout_sha256) ||
+      !digest(data.workload_sha256) || !digest(data.environment_sha256) ||
+      !Array.isArray(data.modes) || data.modes.length === 0 ||
+      typeof data.toolchain_id !== "string" || !data.toolchain_id ||
+      typeof data.qualification !== "string" || !data.qualification) throw Error();
+  for (const m of data.modes) {
+    if (!hasKeys(m, ["mode", "original", "candidate"]) ||
+        (m.mode !== "warm" && m.mode !== "cold")) throw Error();
+    checkResourceImpl(m.original);
+    checkResourceImpl(m.candidate);
+  }
+}
 function formatTimestamp(ms) {
   return ms === 0 ? "not recorded" : new Date(ms).toISOString();
 }
@@ -238,6 +521,312 @@ select.onchange = async () => {
       return show(ordered[0].job_id + " / " + ordered.length + " events", lines);
     }
     if (!data || typeof data !== "object") throw Error();
+    if (Object.hasOwn(data, "expected_stdout_sha256") && Object.hasOwn(data, "behavior")) {
+      checkReviewPlan(data);
+      const b = data.behavior;
+      const pv = data.prior_verification;
+      const priorLines = pv
+        ? [
+            "  Status  " + pv.status + " (" + pv.images.join(" and ") + ")",
+            "  Output SHA-256  " + pv.stdout_sha256,
+            "  Python container (ms)  " + pv.python_container_ms,
+            "  Rust build and run container (ms)  " + pv.rust_build_and_run_container_ms
+          ]
+        : ["  unknown (no prior committed verification)"];
+      const lines = [
+        "read-only review data; not approval; authority: none",
+        "",
+        "Job ID  " + data.job_id,
+        "Journal revision  " + data.revision,
+        "State (committed)  " + data.state,
+        "Expected stdout SHA-256  " + data.expected_stdout_sha256,
+        "",
+        "Behavior contract (draft)",
+        "  Expected stdout  " + JSON.stringify(b.stdout),
+        "  Expected stderr  " + JSON.stringify(b.stderr),
+        "  Exit code  " + b.exit_code,
+        "  Evidence lines",
+        ...b.evidence.map(row => "    line " + row.line + "  " + JSON.stringify(row.stdout)),
+        "",
+        "Prior committed verification (separate)",
+        ...priorLines,
+        "",
+        "Qualification",
+        data.qualification
+      ];
+      show(data.job_id + " / review plan / " + data.state + " (rev " + data.revision + ")", lines);
+      renderTable(["Kind", "SHA-256", "Bytes"],
+        data.artifacts.map(a => [a.kind, a.sha256, a.bytes]),
+        data.source.sha256);
+      return;
+    }
+    if (Object.hasOwn(data, "requested_max_attempts") && Object.hasOwn(data, "blockers")) {
+      checkAttemptPlan(data);
+      const lines = [
+        "inspection projection; not an enforced retry policy; authority: none",
+        "",
+        "Job ID  " + data.job_id,
+        "Revision  " + data.revision,
+        "Source SHA-256  " + data.source_sha256,
+        "Action  " + data.action,
+        "Requested budget (caller-chosen)  " + data.requested_max_attempts,
+        "Started  " + data.started,
+        "Succeeded  " + data.succeeded,
+        "Failed  " + data.failed,
+        "Unfinished  " + data.unfinished,
+        "Remaining  " + data.remaining,
+        "Exhausted  " + data.exhausted,
+        "State allows action  " + data.state_allows_action,
+        "",
+        "Observed blockers",
+        ...(data.blockers.length ? data.blockers.map(b => "  BLOCKER  " + b) : ["  none"]),
+        "",
+        "Qualification",
+        data.qualification
+      ];
+      return show(data.job_id + " / attempt plan / " + data.action + " (rev " + data.revision + ")", lines);
+    }
+    if (Object.hasOwn(data, "graph_sha256") || (Object.hasOwn(data, "bundle_id") && Object.hasOwn(data, "plan"))) {
+      let plan = data;
+      let bound = null;
+      if (Object.hasOwn(data, "bundle_id")) {
+        if (!hasKeys(data, ["bundle_id", "bundle_manifest_sha256", "plan"]) || !JOB_ID.test(data.bundle_id) ||
+            !digest(data.bundle_manifest_sha256)) throw Error();
+        plan = data.plan;
+        bound = data;
+      }
+      checkGraphPlan(plan);
+      if (bound && plan.blockers.includes("source_bundle_and_dependency_provenance_unverified")) throw Error();
+      const depLine = d => "  " + d.name + " " + d.version + "  license " + d.license + "  sha256 " + d.sha256;
+      const lines = [
+        "read-only logical module graph; not import or behavior proof; authority: none",
+        "",
+        ...(bound
+          ? ["Source bundle  " + bound.bundle_id + " (paths and hashes checked against copied snapshot)",
+             "Bundle manifest SHA-256  " + bound.bundle_manifest_sha256]
+          : ["Source bundle  not bound (graph file only; module hashes not checked against source)"]),
+        "Graph SHA-256  " + plan.graph_sha256,
+        "Entry module  " + plan.entry_module,
+        "Modules  " + plan.module_evidence.length,
+        "Dependency order  " + (plan.dependency_order === null
+          ? "none (CYCLE: no dependency-first order exists)"
+          : plan.dependency_order.join(" -> ")),
+        "Import edges  not included in core output",
+        "",
+        "Locked dependencies matching allowlist (label match only, not legal approval)",
+        ...(plan.matched_allowlist.length ? plan.matched_allowlist.map(depLine) : ["  none"]),
+        "Locked dependencies NOT matching allowlist",
+        ...(plan.unmatched_dependencies.length ? plan.unmatched_dependencies.map(d => "  BLOCKED" + depLine(d)) : ["  none"]),
+        "Unresolved imports (review required)",
+        ...(plan.unresolved_imports.length ? plan.unresolved_imports.map(s => "  UNKNOWN  " + s) : ["  none"]),
+        "",
+        "Blockers",
+        ...plan.blockers.map(b => "  BLOCKER  " + b),
+        "",
+        "Qualification",
+        plan.qualification
+      ];
+      show((bound ? bound.bundle_id + " / bundle graph / " : "module graph / ") + plan.module_evidence.length +
+        " modules / " + plan.blockers.length + " blockers", lines);
+      renderTable(["Module", "Relative path", "Source SHA-256"],
+        plan.module_evidence.map(m => [m.id + (m.id === plan.entry_module ? " (entry)" : ""), m.relative_path, m.source_sha256]),
+        plan.module_evidence.find(m => m.id === plan.entry_module).source_sha256);
+      return;
+    }
+    if (Object.hasOwn(data, "adapters") && Object.hasOwn(data, "authority")) {
+      checkAdapterRegistry(data);
+      const label = {narrow_preview: "NARROW PREVIEW", fixture_assembly_only: "FIXTURE ASSEMBLY ONLY", unsupported: "UNSUPPORTED"};
+      const supported = data.adapters.filter(a => a.status !== "unsupported").length;
+      const lines = [
+        "declared adapter capability limits; not a support or compatibility claim; authority: none",
+        "",
+        "Adapters  " + data.adapters.length + " (" + supported + " limited, " +
+          (data.adapters.length - supported) + " unsupported)",
+        "",
+        ...data.adapters.map(a => label[a.status] + "  " + a.id + "  " + a.scope)
+      ];
+      return show("adapter registry / " + supported + " limited / " + (data.adapters.length - supported) + " unsupported", lines);
+    }
+    if (Object.hasOwn(data, "proposals") && Object.hasOwn(data, "authority")) {
+      checkExperienceReport(data);
+      const counts = {proposed: 0, stale: 0, expired: 0, revoked: 0};
+      for (const p of data.proposals) counts[p.status] += 1;
+      const lines = [
+        "read-only lesson metadata for this job only; no lesson is approved for reuse; authority: none",
+        "",
+        "Job ID  " + data.job_id,
+        "Revision (committed)  " + data.revision,
+        "Retained proposals  " + data.proposals.length + " of 16",
+        "  proposed " + counts.proposed + " / stale " + counts.stale +
+          " / expired " + counts.expired + " / revoked " + counts.revoked,
+        "Reuse source  none (no approved reuse exists)",
+        ""
+      ];
+      if (!data.proposals.length) lines.push("No retained lesson proposals.", "");
+      for (const p of data.proposals) {
+        lines.push(
+          "Lesson " + p.lesson_id,
+          "  Status  " + LESSON_STATUS[p.status],
+          "  Kind  " + p.kind,
+          "  Strategy version  " + p.strategy_version,
+          "  Provenance: verification event revision  " + p.verification_revision,
+          "  Provenance: job revision at proposal  " + p.job_revision,
+          "  Provenance: event ID  " + p.event_id,
+          "  Proposal SHA-256  " + p.proposal_sha256,
+          "  Expires (UTC)  " + new Date(p.expires_at_ms).toISOString(),
+          ""
+        );
+      }
+      lines.push("Not available in core: approve for reuse, reject, delete, rollback.", "",
+        "Qualification", data.qualification);
+      return show(data.job_id + " / lessons / " + data.proposals.length + " retained (rev " + data.revision + ")", lines);
+    }
+    if (Object.hasOwn(data, "lock_observed") && Object.hasOwn(data, "recommendation")) {
+      checkRecoveryPlan(data);
+      const failureLines = data.recorded_failure
+        ? ["  Action  " + data.recorded_failure.action, "  Message  " + data.recorded_failure.message]
+        : ["  unknown"];
+      const lines = [
+        "read-only recovery observation; authority: none",
+        "",
+        "Job ID  " + data.job_id,
+        "Revision  " + data.revision,
+        "State (committed)  " + data.state,
+        "Unfinished action  " + nullUnknown(data.unfinished_action),
+        "Lock observed  " + data.lock_observed,
+        "Uncommitted outputs  " + (data.uncommitted_outputs.length ? data.uncommitted_outputs.join(", ") : "none"),
+        "Recommendation  " + data.recommendation,
+        "Recorded failure",
+        ...failureLines
+      ];
+      return show(data.job_id + " / recovery plan / " + data.recommendation, lines);
+    }
+    if (Object.hasOwn(data, "evidence_sha256") && Object.hasOwn(data, "python") && Object.hasOwn(data, "rust")) {
+      checkBenchmarkReport(data);
+      const fmtSum = (label, s) => s
+        ? "  " + label + " (n=" + s.count + ")  min=" + s.min_ms + " ms  median=" + s.median_ms + " ms  max=" + s.max_ms + " ms"
+        : "  " + label + "  unknown";
+      const fmtImpl = (name, impl) => [
+        name + " (" + impl.tag + ", " + impl.image_id + ")",
+        fmtSum("Empty container", impl.empty_container),
+        fmtSum("Full workload container", impl.workload_container),
+        fmtSum("First command", impl.first_command),
+        fmtSum("Subsequent commands", impl.subsequent_commands),
+        fmtSum("Rust compilation", impl.compilation)
+      ];
+      const lines = [
+        "timing record; says nothing about memory use or which is faster",
+        "",
+        "Job ID  " + data.job_id,
+        "Revision  " + data.revision,
+        "Source SHA-256  " + data.source_sha256,
+        "Rust SHA-256  " + data.rust_sha256,
+        "Verified stdout SHA-256  " + data.verified_stdout_sha256,
+        "Evidence SHA-256  " + data.evidence_sha256,
+        "",
+        ...fmtImpl("Python measurements", data.python),
+        "",
+        ...fmtImpl("Rust measurements", data.rust),
+        "",
+        "Qualification",
+        data.qualification
+      ];
+      return show(data.job_id + " / benchmark report (rev " + data.revision + ")", lines);
+    }
+    if (Object.hasOwn(data, "evidence_sha256") && Object.hasOwn(data, "modes")) {
+      checkResourceReport(data);
+      const fmtRes = (label, s, unit) =>
+        "    " + label + " (n=" + s.count + ")  min=" + s.min + " " + unit +
+        "  median=" + s.median + " " + unit + "  max=" + s.max + " " + unit;
+      const fmtResImpl = (name, impl) => [
+        "  " + name + "  run_ids=" + impl.run_ids.join(", "),
+        fmtRes("Initial private", impl.initial_private_bytes, "bytes"),
+        fmtRes("Peak private", impl.peak_private_bytes, "bytes"),
+        fmtRes("Initial working set", impl.initial_working_set_bytes, "bytes"),
+        fmtRes("Peak working set", impl.peak_working_set_bytes, "bytes"),
+        fmtRes("Peak process count", impl.peak_process_count, "processes"),
+        fmtRes("Cumulative CPU", impl.cpu_ms, "ms"),
+        fmtRes("Startup", impl.startup_ms, "ms"),
+        fmtRes("Executable footprint", impl.footprint_bytes, "bytes")
+      ];
+      const modeLines = data.modes.flatMap(m => [
+        "",
+        "Mode: " + m.mode + " paired trials",
+        ...fmtResImpl("Original", m.original),
+        ...fmtResImpl("Candidate", m.candidate)
+      ]);
+      const lines = [
+        "supplied samples; whole-process-tree label and warm/cold claim are not attested; no performance or RAM claim",
+        "",
+        "Job ID  " + data.job_id,
+        "Revision  " + data.revision,
+        "Evidence SHA-256  " + data.evidence_sha256,
+        "Source SHA-256  " + data.source_sha256,
+        "Rust SHA-256  " + data.rust_sha256,
+        "Verified stdout SHA-256  " + data.verified_stdout_sha256,
+        "Workload SHA-256  " + data.workload_sha256,
+        "Environment SHA-256  " + data.environment_sha256,
+        "Toolchain ID  " + data.toolchain_id,
+        "Context  " + data.hardware + " / " + data.os + " / power=" + data.power_mode + " / sampler=" + data.sampler_version,
+        ...modeLines,
+        "",
+        "Qualification",
+        data.qualification
+      ];
+      return show(data.job_id + " / resource report (rev " + data.revision + ")", lines);
+    }
+    if (data.kind === "inventory_v2_inspection") {
+      checkInventoryV2Inspection(data);
+      const inv = data.inventory;
+      const fmtVal = v => v === null ? "unknown" : JSON.stringify(v);
+      const lines = [
+        "PROVISIONAL: inventory v2 contract not approved; authority: none",
+        "",
+        "Job ID  " + inv.job_id,
+        "Committed revision  " + data.revision,
+        "Inventory SHA-256  " + data.inventory_sha256,
+        "Source SHA-256  " + inv.sha256,
+        "Analyzer Python  " + inv.analyzer_python_version,
+        "",
+        "Entry points",
+        ...(inv.entry_points.length
+          ? inv.entry_points.map(e => "  line " + e.line + "  " + e.kind + "  " + e.api)
+          : ["  none"]),
+        "CLI arguments",
+        ...(inv.cli_arguments.length
+          ? inv.cli_arguments.map(a =>
+              "  line " + a.line + "  " + (a.flags.length ? a.flags.join(", ") : "none") +
+              "  type=" + (a.type === null ? "unknown" : a.type) +
+              "  default=" + fmtVal(a.default) +
+              "  required=" + (a.required === null ? "unknown" : String(a.required)) +
+              "  help=" + (a.help === null ? "unknown" : JSON.stringify(a.help)))
+          : ["  none"]),
+        "Imports (advisory)",
+        ...(inv.imports.length
+          ? inv.imports.map(i => "  line " + i.line + "  [" + i.classification + "]  " + i.module + " (" + i.names.join(", ") + ")")
+          : ["  none"]),
+        "Dynamic imports (advisory)",
+        ...(inv.dynamic_imports.length
+          ? inv.dynamic_imports.map(d => "  line " + d.line + "  " + d.api + "  target=" + (d.target === null ? "unknown" : d.target))
+          : ["  none"]),
+        "Side effects (warnings)",
+        ...(inv.side_effects.length
+          ? inv.side_effects.map(s => "  WARNING line " + s.line + "  [" + s.category + "]  " + s.api)
+          : ["  none"]),
+        "Unknowns",
+        ...(inv.unknowns.length
+          ? inv.unknowns.map(u => "  UNKNOWN line " + u.line + "  " + u.reason)
+          : ["  none"]),
+        "",
+        "Qualification",
+        data.qualification
+      ];
+      show(inv.job_id + " / inventory v2 (provisional, rev " + data.revision + ")", lines);
+      renderTable(["ID", "Kind", "Qualified Name", "Line"],
+        inv.symbols.map(s => [s.id, s.kind, s.qualified_name, s.line]),
+        data.inventory_sha256);
+      return;
+    }
     if (data.kind === "worker_outcome_inspection") {
       checkWorkerOutcomeInspection(data);
       const rep = data.reported_outcome;

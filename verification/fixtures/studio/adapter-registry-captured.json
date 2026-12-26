@@ -1,0 +1,51 @@
+{
+  "adapters": [
+    {
+      "id": "python_cli",
+      "scope": "Single-source string worker preview and exact explicitly approved native greeting fixture. No broad Python claim.",
+      "status": "narrow_preview"
+    },
+    {
+      "id": "python_multi_file",
+      "scope": "Approved bounded source bundles, graph lock planning and exact two-module greeting source assembly; no general adapter or execution.",
+      "status": "fixture_assembly_only"
+    },
+    {
+      "id": "node_js",
+      "scope": "No validated async adapter.",
+      "status": "unsupported"
+    },
+    {
+      "id": "desktop_ui",
+      "scope": "No approved native widget/state adapter.",
+      "status": "unsupported"
+    },
+    {
+      "id": "runtime_observation",
+      "scope": "No authorized process capture adapter.",
+      "status": "unsupported"
+    },
+    {
+      "id": "binary_hybrid",
+      "scope": "No scoped authorized binary/hybrid integration.",
+      "status": "unsupported"
+    },
+    {
+      "id": "java_csharp",
+      "scope": "No verified managed-language type/interop adapter.",
+      "status": "unsupported"
+    },
+    {
+      "id": "c_cpp",
+      "scope": "No verified incremental FFI/ownership adapter.",
+      "status": "unsupported"
+    },
+    {
+      "id": "hardware",
+      "scope": "No documented validated read-only device adapter; no driver or firmware changes.",
+      "status": "unsupported"
+    }
+  ],
+  "authority": "none",
+  "version": "1"
+}

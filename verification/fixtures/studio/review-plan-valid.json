@@ -1,0 +1,52 @@
+{
+  "version": "1",
+  "job_id": "demo",
+  "revision": 5,
+  "state": "drafted",
+  "source": {
+    "path": "source.py",
+    "sha256": "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5",
+    "bytes": 105,
+    "lines": 7
+  },
+  "artifacts": [
+    {
+      "kind": "analysis",
+      "sha256": "438b86828addff3f60cba408642fa6c5eb3055f492afe8cee05cb78685b98d24",
+      "bytes": 390
+    },
+    {
+      "kind": "rust",
+      "sha256": "66bbf497585cdb4ea48d4930b337697adb6c3fe13b46939eaebcce29fe0ca960",
+      "bytes": 212
+    },
+    {
+      "kind": "cargo",
+      "sha256": "11f5af78758227df6b17bda8dbdf31dbe530d93d82db7017ba1e80face25af8d",
+      "bytes": 98
+    },
+    {
+      "kind": "contract",
+      "sha256": "1b6b5bbf16137c1c8af9fc7d9f1916c5a702a2f49e9f9596fc1cd1031ad6cd2f",
+      "bytes": 376
+    }
+  ],
+  "behavior": {
+    "version": "1",
+    "target": "linux-utf8",
+    "stdout": "Hello, SoulForge!\n",
+    "stderr": "",
+    "exit_code": 0,
+    "evidence": [
+      {
+        "line": 6,
+        "stdout": "Hello, SoulForge!\n"
+      }
+    ],
+    "source_sha256": "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5",
+    "rust_sha256": "66bbf497585cdb4ea48d4930b337697adb6c3fe13b46939eaebcce29fe0ca960"
+  },
+  "expected_stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9",
+  "prior_verification": null,
+  "qualification": "synthetic — Snapshot for human review only. No approval or permission is recorded."
+}

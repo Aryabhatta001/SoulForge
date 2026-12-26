@@ -1,0 +1,53 @@
+{
+  "version": "1",
+  "job_id": "demo",
+  "revision": 9,
+  "proposals": [
+    {
+      "lesson_id": "0123456789abcdef0123456789abcdef",
+      "event_id": "fedcba9876543210fedcba9876543210",
+      "proposal_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "job_revision": 9,
+      "verification_revision": 7,
+      "strategy_version": "greeting-static-v1",
+      "kind": "preserve_verified_output",
+      "expires_at_ms": 1800000000000,
+      "status": "proposed"
+    },
+    {
+      "lesson_id": "00000000000000000000000000000002",
+      "event_id": "10000000000000000000000000000002",
+      "proposal_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "job_revision": 7,
+      "verification_revision": 7,
+      "strategy_version": "greeting-static-v1",
+      "kind": "review_before_retry",
+      "expires_at_ms": 1800000000000,
+      "status": "stale"
+    },
+    {
+      "lesson_id": "00000000000000000000000000000003",
+      "event_id": "10000000000000000000000000000003",
+      "proposal_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "job_revision": 9,
+      "verification_revision": 7,
+      "strategy_version": "greeting-static-v1",
+      "kind": "preserve_input_and_lock",
+      "expires_at_ms": 1700000000000,
+      "status": "expired"
+    },
+    {
+      "lesson_id": "00000000000000000000000000000004",
+      "event_id": "10000000000000000000000000000004",
+      "proposal_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "job_revision": 9,
+      "verification_revision": 7,
+      "strategy_version": "greeting-static-v1",
+      "kind": "review_before_retry",
+      "expires_at_ms": 1800000000000,
+      "status": "revoked"
+    }
+  ],
+  "authority": "none",
+  "qualification": "synthetic — Studio experience-report sample covering all four statuses; not a real ledger."
+}

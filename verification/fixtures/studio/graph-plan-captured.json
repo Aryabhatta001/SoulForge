@@ -1,0 +1,48 @@
+{
+  "version": "1",
+  "graph_sha256": "d7dd7da39dd83a13d2d80c54d3dc8cfcb09c4a3352b3ed3cdcd9f2bea22a1ff0",
+  "entry_module": "main",
+  "module_evidence": [
+    {
+      "id": "greetings",
+      "relative_path": "pkg/greetings.py",
+      "source_sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "id": "main",
+      "relative_path": "main.py",
+      "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  ],
+  "dependency_order": [
+    "greetings",
+    "main"
+  ],
+  "matched_allowlist": [
+    {
+      "name": "fixture_dep",
+      "version": "1.2.3",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "license": "Apache-2.0"
+    }
+  ],
+  "unmatched_dependencies": [
+    {
+      "name": "unreviewed_dep",
+      "version": "2.0.0",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "license": "MIT"
+    }
+  ],
+  "unresolved_imports": [
+    "dynamic_feature"
+  ],
+  "blockers": [
+    "dependency_not_exact_allowlist_match",
+    "unresolved_imports",
+    "source_bundle_and_dependency_provenance_unverified",
+    "human_and_consumer_review_required"
+  ],
+  "authority": "none",
+  "qualification": "Deterministic logical graph and exact caller-supplied dependency matches only. No source bundle read, package lookup, resolution, installation, approval, substitution, assembly or execution. Cycles and unsupported imports remain limitations."
+}

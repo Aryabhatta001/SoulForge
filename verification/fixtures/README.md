@@ -64,3 +64,112 @@ Authors come from `git log --format='%an' -- <path>`.
 - **Rudraraj (`@Rudrarajsinh-Rana`):** Please confirm that `verification/fixtures/swap_args.py`, `verification/fixtures/keyword_arg.py`, and `intelligence/proposals/inventory-v2.example.json` were written solely for SoulForge without external source, and confirm their license terms.
 - **Akshay (`@Akshay82480sharma`):** Please confirm provenance and license terms for `verification/fixtures/job-manifests.json`, `schemas/fixtures/bundle-greeting/*`, `schemas/bundle-greeting-*.json`, and the remaining `schemas/*.json` test examples.
 - **Standing rule:** All SoulForge fixtures must be authorized, licensed, and either team-written without external source or explicitly permissioned before release.
+
+## 3. Studio fixture re-check (2026-12-26)
+
+- **Commit checked:** `9cb7487bc7e09223aac8a5b19f85433d5a787880` (`main`)
+- **Environment:** Linux x86_64, Node 22.23.2
+- **Commands:** `sha256sum verification/fixtures/studio/*.json`; `git log --format='%an' -- <path>`; `git log --diff-filter=A --format='%h' -- <path>`; `node verification/studio.cjs`
+
+### 3.1 The four worker-outcome fixtures
+
+All four hashes match section 1. Every file has only one git author (`REHAN-503`), was added in `6669b0b`, has `"authority": "none"`, and has a `qualification` beginning `synthetic —`. None of them contains third-party content: each one only references this repository's `verification/greeting.py` hash and invented job/run IDs.
+
+**Mutation check (temporary copy under `/tmp`, repository untouched).** In each fixture I changed `authority` to `"core"`, incremented `revision`, or set `state` to `"verified"`, then ran `node verification/studio.cjs`.
+
+| Fixture | `authority` changed | `revision` changed | `state` changed |
+| --- | --- | --- | --- |
+| `worker-outcome-completed.json` | detected | detected | detected |
+| `worker-outcome-failed.json` | detected | detected | detected |
+| `worker-outcome-cancelled.json` | detected | detected | detected |
+| `worker-outcome-mismatch.json` | detected | detected | detected |
+
+Before this re-check, changes to `revision` and `state` in `cancelled` and `mismatch` were **not detected**, because `verification/studio.cjs` did not assert the committed-state line for those two. I added assertions for `Job state (committed)  imported (rev 2)` and `Unfinished action  analyze` to both. After that change, `node verification/studio.cjs` passes and all 12 mutations are detected.
+
+**Licence / permission:** still `not confirmed`. Rehan (`@Rehan-503`) is the author and must state the permission scope himself, for example: "written solely for SoulForge without external source, Apache 2.0, distribution permitted". This record does not assume it.
+
+### 3.2 Studio fixtures not listed in section 1
+
+These files were added after section 1 was written. All are authored by `REHAN-503` and used by `verification/studio.cjs`. Licence for all: `not confirmed`.
+
+| Path | Added in | SHA-256 | Synthetic marker |
+| --- | --- | --- | --- |
+| `verification/fixtures/studio/inventory-v2-valid.json` | `909c784` | `6049d535cbe91e073cd79e5799af6fddfb83e046ee09ea546bbf526c3014c68a` | `qualification: synthetic — …` |
+| `verification/fixtures/studio/inventory-v2-unknowns.json` | `909c784` | `2e6baaa35c720abe54150544f6812a9c47d3da1d2e54e7c82f0e7ad0443da71c` | `qualification: synthetic — …` |
+| `verification/fixtures/studio/inventory-v2-malformed.json` | `909c784` | `984ac125ad7ed9d72783265c9d44abcbad039ee392b0fbe63b686a8d76d2cfac` | `qualification: synthetic — …` |
+| `verification/fixtures/studio/review-plan-valid.json` | `fbda45e` | `be49f1c2d3d6e538f87d97d1c42f4dc90361d626cb02dd31a51ddac6e4bb583d` | `qualification: synthetic — …` |
+| `verification/fixtures/studio/review-plan-malformed.json` | `fbda45e` | `de8cf753ebf177ba25abe7cfb4737ec16c04f478a180ba8df267118e952a6c6c` | `qualification: synthetic — …` |
+| `verification/fixtures/studio/attempt-plan-valid.json` | `fbda45e` | `6930f1f81f6fc40edc462e217d76fce46803d38b176395f66dd109520af47d58` | `qualification: synthetic — …` |
+| `verification/fixtures/studio/attempt-plan-malformed.json` | `fbda45e` | `23beb98d9369ac03757b61a6a3b2afc93d24bdd082f4eb657afa9278433d1f8c` | `qualification: synthetic — …` |
+| `verification/fixtures/studio/benchmark-report-valid.json` | `fbda45e` | `f56ebfadfa74c60ef3943eabf51d9f458e5f3a9d77f8e6c398441f28653ba6c1` | `qualification: synthetic — …` |
+| `verification/fixtures/studio/benchmark-report-malformed.json` | `fbda45e` | `d85f66c470424c3b092d5196eb77980af502640bce27ff07543db774d6ef174c` | `qualification: synthetic — …` |
+| `verification/fixtures/studio/resource-report-valid.json` | `fbda45e` | `4a1364da6596161ef9d4e04524b3c3786efe95982cae27ce7c3d168df95967e6` | `qualification: synthetic — …` |
+| `verification/fixtures/studio/resource-report-malformed.json` | `fbda45e` | `751325038667dcb4371b55b9ebd9879d0087c1fe924fb5ce89c3e5582c3c1f63` | `qualification: synthetic — …` |
+| `verification/fixtures/studio/recovery-plan-valid.json` | `fbda45e` | `234da69acc68ada555f446fb0a034ee41d2b70c9e04d1dcee3bc5ce58a183227` | **none** (no `qualification` field) |
+| `verification/fixtures/studio/recovery-plan-malformed.json` | `fbda45e` | `5983336af6db93de0df30ec2f5d13946e14771b799b91463717fc98abd860aa8` | **none** (no `qualification` field) |
+
+The two recovery-plan fixtures carry no in-file synthetic marker. They follow the shape of Akshay's native `recovery-plan` output, so adding a field could make them stop matching that contract. They are recorded here as team-written synthetic samples, and no field was added.
+
+### 3.3 Still open
+
+- Rehan: confirm licence/permission scope for the 17 Studio fixtures.
+- Rudraraj and Akshay: the confirmations requested under "Open questions" above are still outstanding.
+
+### 3.4 Experience-ledger fixtures (added 2026-12-26)
+
+Both files were written by Rehan's working session for the Studio experience-ledger view, and both are used by `verification/studio.cjs`. Each carries a `qualification` field beginning `synthetic —`, and the IDs and digests in them are invented. Licence: `not confirmed`.
+
+| Path | SHA-256 | Purpose |
+| --- | --- | --- |
+| `verification/fixtures/studio/experience-report-valid.json` | `82073d04c0efd71599c9ccaf53c3f736537fd32aa7185e064483a498476381a6` | One proposal in each status: `proposed`, `stale`, `expired`, `revoked` |
+| `verification/fixtures/studio/experience-report-malformed.json` | `40987986989774664568d85ce27e84528e264a3f353ebdc6a758a63d8dd5d96a` | Unknown status `approved`; must be rejected |
+
+### 3.5 Correction (2026-12-26)
+
+I checked all 40 path/hash pairs in this file against the files at commit `f918c28`: 39 match and 1 does not. In section 2, the `schemas/bundle-greeting-graph.json` hash was recorded with one digit missing (63 characters). The file itself is unchanged; only the record is wrong.
+
+| Path | Recorded (wrong, 63 chars) | Actual SHA-256 |
+| --- | --- | --- |
+| `schemas/bundle-greeting-graph.json` | `4ca3e2ec9f34de75772d8d375db67f484b15414efcc7d9865197cf04ac2c6ba` | `4ca3e2ec9f34de75772d88d375db67f484b15414efcc7d9865197cf04ac2c6ba` |
+
+### 3.6 Captured core outputs for the Studio graph views (added 2026-12-26)
+
+These are unmodified stdout captures from `target/debug/soulforge` at commit `f918c28`, used by `verification/studio.cjs`. They are produced from repository inputs whose origin is already listed above (`schemas/module-graph.json`, which is synthetic, and the bundle-greeting fixture), so they inherit those inputs' licence status: `not confirmed`.
+
+| Path | SHA-256 | Command |
+| --- | --- | --- |
+| `verification/fixtures/studio/graph-plan-captured.json` | `3229c09e14f8b505cd35c112ee37d14ea124e92505a29797c97877b40e7f30c9` | `soulforge graph-plan schemas/module-graph.json` |
+| `verification/fixtures/studio/bundle-graph-captured.json` | `c998bd0770d9b10c32ceda66056d02c4c2b0e48661417ac97bd272ffa3d19011` | `soulforge bundle-graph greeting schemas/bundle-greeting-graph.json` after `bundle-import` |
+| `verification/fixtures/studio/adapter-registry-captured.json` | `489a54f034ef6afb5233a245dfff78e46a9e8efca20553905d293e769dc18992` | `soulforge adapter-registry` |
+
+### 3.7 Owner licence confirmation: Rehan's synthetic Studio fixtures (2026-12-26)
+
+- **Confirmed by:** Rehan (`@Rehan-503`), owner and sole git author of the files below
+- **Commit at confirmation:** `e73f354bb10a8b64d21a9c9682f5510fa6420fa3` (`main`)
+- **Statement, verbatim:** "The 19 synthetic Studio fixtures were written by me for SoulForge with no external source. Licence: Apache 2.0, same as the repository. Permission: may be used, modified and distributed with SoulForge."
+
+This is an owner-reported confirmation, not an independent origin investigation. It covers only the exact bytes listed here; a changed file needs a new confirmation. For these 19 files it supersedes the `not confirmed` entries in sections 1, 3.1, 3.2 and 3.4.
+
+| Path | SHA-256 |
+| --- | --- |
+| `verification/fixtures/studio/attempt-plan-malformed.json` | `23beb98d9369ac03757b61a6a3b2afc93d24bdd082f4eb657afa9278433d1f8c` |
+| `verification/fixtures/studio/attempt-plan-valid.json` | `6930f1f81f6fc40edc462e217d76fce46803d38b176395f66dd109520af47d58` |
+| `verification/fixtures/studio/benchmark-report-malformed.json` | `d85f66c470424c3b092d5196eb77980af502640bce27ff07543db774d6ef174c` |
+| `verification/fixtures/studio/benchmark-report-valid.json` | `f56ebfadfa74c60ef3943eabf51d9f458e5f3a9d77f8e6c398441f28653ba6c1` |
+| `verification/fixtures/studio/experience-report-malformed.json` | `40987986989774664568d85ce27e84528e264a3f353ebdc6a758a63d8dd5d96a` |
+| `verification/fixtures/studio/experience-report-valid.json` | `82073d04c0efd71599c9ccaf53c3f736537fd32aa7185e064483a498476381a6` |
+| `verification/fixtures/studio/inventory-v2-malformed.json` | `984ac125ad7ed9d72783265c9d44abcbad039ee392b0fbe63b686a8d76d2cfac` |
+| `verification/fixtures/studio/inventory-v2-unknowns.json` | `2e6baaa35c720abe54150544f6812a9c47d3da1d2e54e7c82f0e7ad0443da71c` |
+| `verification/fixtures/studio/inventory-v2-valid.json` | `6049d535cbe91e073cd79e5799af6fddfb83e046ee09ea546bbf526c3014c68a` |
+| `verification/fixtures/studio/recovery-plan-malformed.json` | `5983336af6db93de0df30ec2f5d13946e14771b799b91463717fc98abd860aa8` |
+| `verification/fixtures/studio/recovery-plan-valid.json` | `234da69acc68ada555f446fb0a034ee41d2b70c9e04d1dcee3bc5ce58a183227` |
+| `verification/fixtures/studio/resource-report-malformed.json` | `751325038667dcb4371b55b9ebd9879d0087c1fe924fb5ce89c3e5582c3c1f63` |
+| `verification/fixtures/studio/resource-report-valid.json` | `4a1364da6596161ef9d4e04524b3c3786efe95982cae27ce7c3d168df95967e6` |
+| `verification/fixtures/studio/review-plan-malformed.json` | `de8cf753ebf177ba25abe7cfb4737ec16c04f478a180ba8df267118e952a6c6c` |
+| `verification/fixtures/studio/review-plan-valid.json` | `be49f1c2d3d6e538f87d97d1c42f4dc90361d626cb02dd31a51ddac6e4bb583d` |
+| `verification/fixtures/studio/worker-outcome-cancelled.json` | `f79671b6ff24416a20f312d4b60cf95f5a4b8e0eaf68e3f027242c1191522ecd` |
+| `verification/fixtures/studio/worker-outcome-completed.json` | `33bd90e5b2089cce9c7d89fd8949fdb4c400e3955a833250b101b15efb780908` |
+| `verification/fixtures/studio/worker-outcome-failed.json` | `66041fa2c95f0fea48dcb8bcdf581d39386a8b79a70f08e50957fee345d5caa3` |
+| `verification/fixtures/studio/worker-outcome-mismatch.json` | `1aa4011c6c3c428d39ddc4e7590e0b7022bcd2aa7c95cc621eed44698a40643f` |
+
+**Not covered:** the 3 captured core outputs in section 3.6 (`graph-plan-captured.json`, `bundle-graph-captured.json`, `adapter-registry-captured.json`). They are generated from Akshay's `schemas/` inputs, so they stay `not confirmed` until he confirms those inputs. Akshay's and Rudraraj's fixtures also remain open.

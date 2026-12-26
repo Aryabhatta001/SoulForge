@@ -115,7 +115,28 @@ GH_RC=4
 | `cargo fmt --all --check` | Passed | Exit `0` | Match |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Passed | Exit `0` | Match |
 | Python non-Docker suites + Studio | — | `test_worker` 7/7, `test_pipeline` 12/13 (1 skipped), `test_cli` 9/10 (1 skipped), `test_inventory` 6/6, `test_providers` 6/6, `studio.cjs` passed | Passed locally (Python `3.14.10`) |
-| Live Docker suites (`SOULFORGE_CONTAINER_TEST=1`) | — | `test_pipeline` failed (`docker.sock` unavailable); `test_cli` not run | **Blocked / not run** |
-| GitHub CI for `e1d4fd7` | — | `gh` unauthenticated (`GH_RC=4`) | **Could not check** |
+| Live Docker suites (`SOULFORGE_CONTAINER_TEST=1`) | — | Run by Rehan, pasted by him: `test_pipeline.py` 13 tests OK, `test_cli.py` 10 tests OK, no skips (Python `3.14.10`, containers `python:3.13-slim` and `rust:1.90-slim`). Earlier agent sandbox lacked `/var/run/docker.sock`. | Passed (run by Rehan) |
+| GitHub CI for `e1d4fd7` | — | Not rechecked (`gh` unauthenticated in agent session, `GH_RC=4`) | **Could not check** |
 
 This is an independent local reproduction record only — **not** an approval or release-ready statement.
+
+## Correction (2026-12-25)
+
+1. **Docker availability:** The earlier "FAILED / not run" entries in the live Docker section above came from an agent sandbox without `/var/run/docker.sock`. Run by Rehan, pasted by him in his own terminal at commit `e1d4fd7` with `SOULFORGE_CONTAINER_TEST=1`:
+   - `test_pipeline.py`: **13 tests OK**, no skips.
+   - `test_cli.py`: **10 tests OK**, no skips.
+   - Host Python: `3.14.10`; containers: `python:3.13-slim` and `rust:1.90-slim`.
+2. **81 vs. 79 Rust tests explained by two `#[cfg(unix)]` tests** (not compiled on Windows):
+   - `crates/core/tests/contracts.rs:181-183`:
+     ```rust
+     #[cfg(unix)]
+     #[test]
+     fn file_reads_reject_symlinks() {
+     ```
+   - `crates/core/tests/project_store.rs:527-529`:
+     ```rust
+     #[cfg(unix)]
+     #[test]
+     fn native_import_and_journals_reject_direct_symlinks() {
+     ```
+3. **Node / GitHub CLI:** `node --version` and `gh run list` were not pasted for `e1d4fd7`; marked **not rechecked**.
