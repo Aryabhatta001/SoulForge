@@ -164,7 +164,8 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [ ] Rudraraj: per-module inventory classifies the local `pkg.fmt` as `third_party` in `basic_pkg` (recorded as `expectedFailure` in `verification/test_multifile_independent.py`). Also needed: JSON/CSV and filesystem fixtures with expected behavior, and the multifile fixture licence confirmation.
 - [ ] Akshay: a multi-file Rust path beyond the exact greeting (none of the 5 fixtures can be compared with Rust); optionally import edges in the `graph-plan` output, and a decision on a bounded source-text command for the Studio source browser.
 - [ ] Akshay / Rudraraj / Rehan: agree lesson reuse semantics (approved reuse, recorded reuse source, reject, rollback, privacy deletion). The core has none yet, so the 0.1.3 gate "approved lesson reused with evidence" can't be met.
-- [ ] Rehan: follow up on owner provenance/license confirmations listed in `verification/fixtures/README.md` (Rudraraj and Akshay) and confirm the 4 synthetic `verification/fixtures/studio/*.json` files.
+- [x] Rehan: confirm the synthetic `verification/fixtures/studio/*.json` files. All 19 hand-written synthetic fixtures (including the 4 worker-outcome files) are confirmed as written by Rehan for SoulForge with no external source, Apache 2.0, and may be used, modified and distributed with SoulForge (`verification/fixtures/README.md` section 3.7, exact hashes, commit `e73f354`). The 3 captured core outputs wait on Akshay.
+- [ ] Rehan: follow up on owner provenance/licence confirmations listed in `verification/fixtures/README.md` (Rudraraj and Akshay).
 
 The dated `handoffs/` bundle remains a historical snapshot. Develop against the
 repository root and use the current maintainer and TODO files for handover.
