@@ -81,6 +81,83 @@ async function step(name, fn) {
 }
 function wsArgs(...rest) { return [...rest, "--workspace", workspace]; }
 
+// Experience ledger on the verified `greet` job (v0.1.3). Needs a committed
+// verification, so it runs only with SOULFORGE_CONTAINER_TEST=1.
+function lessonFor(job, kind) {
+  const status = JSON.parse(ok(wsArgs("status", job, "--json")));
+  const events = path.join(workspace, "projects", "job-" + job, ".soulforge", "events");
+  const verifyRevision = 7;
+  const event = fs.readFileSync(path.join(events, String(verifyRevision).padStart(8, "0") + ".json"));
+  return {
+    version: "1", job_id: job, revision: status.revision,
+    source_sha256: status.verification.source_sha256,
+    rust_sha256: status.artifacts.find(a => a.kind === "rust").sha256,
+    verified_stdout_sha256: status.verification.stdout_sha256,
+    verification_revision: verifyRevision,
+    evidence_sha256: crypto.createHash("sha256").update(event).digest("hex"),
+    event_id: crypto.randomBytes(16).toString("hex"), lesson_id: crypto.randomBytes(16).toString("hex"),
+    strategy_version: "greeting-static-v1", kind, expires_at_ms: Date.now() + 7 * 86400000
+  };
+}
+function writeLesson(name, proposal) {
+  const file = path.join(ws, name);
+  fs.writeFileSync(file, JSON.stringify(proposal));
+  return {file, digest: sha(file)};
+}
+async function lessonChecks() {
+  const first = lessonFor("greet", "review_before_retry");
+  const a = writeLesson("lesson-a.json", first);
+  const record = (job, l, revision) => cli(wsArgs("record-lesson", job, l.file, "--approve",
+    "--revision", String(revision), "--proposal-sha256", l.digest));
+  await step("lessons: storage requires --approve", async () => {
+    assert.notEqual(cli(wsArgs("record-lesson", "greet", a.file, "--revision", "7", "--proposal-sha256", a.digest)).code, 0);
+  });
+  await step("lessons: approved proposal retained with provenance", async () => {
+    assert.equal(record("greet", a, 7).code, 0);
+    const v = await loadText(ok(wsArgs("list-lessons", "greet")));
+    assert.equal(v.status, "greet / lessons / 1 retained (rev 7)");
+    assert.ok(v.lines.includes("  Status  proposed (retained metadata; not approved for reuse)"));
+    assert.ok(v.lines.includes("  Provenance: verification event revision  7"));
+    assert.ok(v.lines.includes("  Proposal SHA-256  " + a.digest));
+    assert.ok(v.lines.includes("Reuse source  none (no approved reuse exists)"));
+  });
+  await step("lessons: identical replay is idempotent", async () => {
+    assert.equal(record("greet", a, 7).code, 0);
+    assert.equal((await loadText(ok(wsArgs("list-lessons", "greet")))).status, "greet / lessons / 1 retained (rev 7)");
+  });
+  await step("lessons: free-form field rejected (no unredacted text)", async () => {
+    const leak = writeLesson("lesson-leak.json", {...lessonFor("greet", "review_before_retry"), note: "token=abc"});
+    assert.notEqual(record("greet", leak, 7).code, 0);
+  });
+  await step("lessons: no cross-project leakage", async () => {
+    ok(wsArgs("import", "other", greeting));
+    ok(wsArgs("analyze", "other"));
+    ok(wsArgs("draft", "other"));
+    ok(wsArgs("verify", "other", "--approve"));
+    assert.notEqual(record("other", a, 7).code, 0);
+    // Relabelled copy still carries greet's verification event digest.
+    const relabelled = writeLesson("lesson-relabelled.json", {...first, job_id: "other"});
+    assert.notEqual(record("other", relabelled, 7).code, 0);
+    const v = await loadText(ok(wsArgs("list-lessons", "other")));
+    assert.equal(v.status, "other / lessons / 0 retained (rev 7)");
+  });
+  const b = writeLesson("lesson-b.json", lessonFor("greet", "preserve_input_and_lock"));
+  assert.equal(record("greet", b, 7).code, 0);
+  await step("lessons: revocation needs approval and matching digest", async () => {
+    assert.notEqual(cli(wsArgs("revoke-lesson", "greet", JSON.parse(fs.readFileSync(b.file)).lesson_id,
+      "--proposal-sha256", b.digest)).code, 0);
+    assert.notEqual(cli(wsArgs("revoke-lesson", "greet", JSON.parse(fs.readFileSync(b.file)).lesson_id,
+      "--approve", "--proposal-sha256", a.digest)).code, 0);
+  });
+  await step("lessons: revoked lesson retained, not reusable, not re-recordable", async () => {
+    ok(wsArgs("revoke-lesson", "greet", JSON.parse(fs.readFileSync(b.file)).lesson_id, "--approve",
+      "--proposal-sha256", b.digest));
+    assert.notEqual(record("greet", b, 7).code, 0);
+    const v = await loadText(ok(wsArgs("list-lessons", "greet")));
+    assert.ok(v.lines.includes("  proposed 1 / stale 0 / expired 0 / revoked 1"));
+  });
+}
+
 async function main() {
   ok(["init", workspace]);
   ok(wsArgs("import", "greet", greeting));
@@ -167,7 +244,14 @@ async function main() {
       assert.equal(JSON.parse(report).stdout_sha256, HELLO_SHA);
       assert.equal((await loadText(ok(wsArgs("status", "greet", "--json")))).status, "greet / verified (rev 7)");
     });
+    await lessonChecks();
     ok(wsArgs("export", "greet", "--approve"));
+    await step("lessons: export makes the proposal stale", async () => {
+      const v = await loadText(ok(wsArgs("list-lessons", "greet")));
+      assert.equal(v.status, "greet / lessons / 2 retained (rev 9)");
+      assert.equal(v.lines.filter(l => l === "  Status  stale (job or verification changed; not reusable)").length, 1);
+      assert.equal(v.lines.filter(l => l === "  Status  revoked (evidence retained; not reusable)").length, 1);
+    });
     await step("export (approved)", async () => {
       const zip = path.join(workspace, "artifacts", "job-greet", "verified.zip");
       assert.ok(fs.statSync(zip).size > 0);

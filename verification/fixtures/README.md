@@ -114,3 +114,12 @@ The two recovery-plan fixtures carry no in-file synthetic marker. They follow th
 
 - Rehan: confirm licence/permission scope for the 17 Studio fixtures.
 - Rudraraj and Akshay: the confirmations requested under "Open questions" above are still outstanding.
+
+### 3.4 Experience-ledger fixtures (added 2026-12-26)
+
+Both files were written by Rehan's working session for the Studio experience-ledger view, and both are used by `verification/studio.cjs`. Each carries a `qualification` field beginning `synthetic —`, and the IDs and digests in them are invented. Licence: `not confirmed`.
+
+| Path | SHA-256 | Purpose |
+| --- | --- | --- |
+| `verification/fixtures/studio/experience-report-valid.json` | `82073d04c0efd71599c9ccaf53c3f736537fd32aa7185e064483a498476381a6` | One proposal in each status: `proposed`, `stale`, `expired`, `revoked` |
+| `verification/fixtures/studio/experience-report-malformed.json` | `40987986989774664568d85ce27e84528e264a3f353ebdc6a758a63d8dd5d96a` | Unknown status `approved`; must be rejected |

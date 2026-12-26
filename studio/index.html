@@ -320,6 +320,35 @@ function checkRecoveryPlan(data) {
         typeof data.recorded_failure.message !== "string") throw Error();
   }
 }
+const LESSON_KINDS = new Set(["preserve_verified_output", "review_before_retry", "preserve_input_and_lock"]);
+const LESSON_STATUS = {
+  proposed: "proposed (retained metadata; not approved for reuse)",
+  stale: "stale (job or verification changed; not reusable)",
+  expired: "expired (not reusable)",
+  revoked: "revoked (evidence retained; not reusable)"
+};
+const LESSON_ID = /^[a-f0-9]{32}$/;
+function checkExperienceReport(data) {
+  if (!hasKeys(data, ["version", "job_id", "revision", "proposals", "authority", "qualification"]) ||
+      data.version !== "1" || typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 ||
+      !Array.isArray(data.proposals) || data.proposals.length > 16 ||
+      data.authority !== "none" || typeof data.qualification !== "string" || !data.qualification) throw Error();
+  const ids = new Set();
+  for (const p of data.proposals) {
+    if (!hasKeys(p, ["lesson_id", "event_id", "proposal_sha256", "job_revision", "verification_revision",
+        "strategy_version", "kind", "expires_at_ms", "status"]) ||
+        !LESSON_ID.test(p.lesson_id) || !LESSON_ID.test(p.event_id) || p.lesson_id === p.event_id ||
+        ids.has(p.lesson_id) || !digest(p.proposal_sha256) ||
+        !Number.isInteger(p.job_revision) || p.job_revision < 1 ||
+        !Number.isInteger(p.verification_revision) || p.verification_revision < 1 ||
+        p.verification_revision > p.job_revision ||
+        typeof p.strategy_version !== "string" || !/^[a-z][a-z0-9_-]{0,47}$/.test(p.strategy_version) ||
+        !LESSON_KINDS.has(p.kind) || !Number.isSafeInteger(p.expires_at_ms) || p.expires_at_ms < 1 ||
+        !Object.hasOwn(LESSON_STATUS, p.status)) throw Error();
+    ids.add(p.lesson_id);
+  }
+}
 function checkTimingSummary(s) {
   if (!hasKeys(s, ["count", "min_ms", "median_ms", "max_ms"]) ||
       !Number.isInteger(s.count) || s.count < 1 ||
@@ -508,6 +537,40 @@ select.onchange = async () => {
         data.qualification
       ];
       return show(data.job_id + " / attempt plan / " + data.action + " (rev " + data.revision + ")", lines);
+    }
+    if (Object.hasOwn(data, "proposals") && Object.hasOwn(data, "authority")) {
+      checkExperienceReport(data);
+      const counts = {proposed: 0, stale: 0, expired: 0, revoked: 0};
+      for (const p of data.proposals) counts[p.status] += 1;
+      const lines = [
+        "read-only lesson metadata for this job only; no lesson is approved for reuse; authority: none",
+        "",
+        "Job ID  " + data.job_id,
+        "Revision (committed)  " + data.revision,
+        "Retained proposals  " + data.proposals.length + " of 16",
+        "  proposed " + counts.proposed + " / stale " + counts.stale +
+          " / expired " + counts.expired + " / revoked " + counts.revoked,
+        "Reuse source  none (no approved reuse exists)",
+        ""
+      ];
+      if (!data.proposals.length) lines.push("No retained lesson proposals.", "");
+      for (const p of data.proposals) {
+        lines.push(
+          "Lesson " + p.lesson_id,
+          "  Status  " + LESSON_STATUS[p.status],
+          "  Kind  " + p.kind,
+          "  Strategy version  " + p.strategy_version,
+          "  Provenance: verification event revision  " + p.verification_revision,
+          "  Provenance: job revision at proposal  " + p.job_revision,
+          "  Provenance: event ID  " + p.event_id,
+          "  Proposal SHA-256  " + p.proposal_sha256,
+          "  Expires (UTC)  " + new Date(p.expires_at_ms).toISOString(),
+          ""
+        );
+      }
+      lines.push("Not available in core: approve for reuse, reject, delete, rollback.", "",
+        "Qualification", data.qualification);
+      return show(data.job_id + " / lessons / " + data.proposals.length + " retained (rev " + data.revision + ")", lines);
     }
     if (Object.hasOwn(data, "lock_observed") && Object.hasOwn(data, "recommendation")) {
       checkRecoveryPlan(data);

@@ -159,6 +159,8 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [ ] Akshay: decide the resource evidence v1 resolution for sub-2 ms runs (microsecond fields or a post-exit final sample), or agree a longer licensed benchmark workload (see evidence 15).
 - [ ] Akshay: consider a typed JSON diagnostic on stdout when `status --json` fails closed (for example `source changed`), so Studio can show the reason instead of the generic invalid-file message (see evidence 13).
 - [ ] Rehan: run `verification/studio_live.cjs` on Windows (`py -3.13`) before adding it to the Windows CI job.
+- [x] Rehan: v0.1.3 Studio experience-ledger view (read-only `list-lessons` / `record-lesson` report) showing provenance, statuses and the reuse source `none`. Live checks cover approval to retain, revoke (approval plus digest), replay, rejection of free-text fields, cross-project isolation (including a relabelled copy) and stale after export; 38 live checks pass with Docker (`verification/evidence/16-rehan-experience-ledger-view.md`; pending review).
+- [ ] Akshay / Rudraraj / Rehan: agree lesson reuse semantics (approved reuse, recorded reuse source, reject, rollback, privacy deletion). The core has none yet, so the 0.1.3 gate "approved lesson reused with evidence" can't be met.
 - [ ] Rehan: follow up on owner provenance/license confirmations listed in `verification/fixtures/README.md` (Rudraraj and Akshay) and confirm the 4 synthetic `verification/fixtures/studio/*.json` files.
 
 The dated `handoffs/` bundle remains a historical snapshot. Develop against the

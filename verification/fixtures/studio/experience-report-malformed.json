@@ -1,0 +1,20 @@
+{
+  "version": "1",
+  "job_id": "demo",
+  "revision": 9,
+  "proposals": [
+    {
+      "lesson_id": "0123456789abcdef0123456789abcdef",
+      "event_id": "fedcba9876543210fedcba9876543210",
+      "proposal_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "job_revision": 9,
+      "verification_revision": 7,
+      "strategy_version": "greeting-static-v1",
+      "kind": "preserve_verified_output",
+      "expires_at_ms": 1800000000000,
+      "status": "approved"
+    }
+  ],
+  "authority": "none",
+  "qualification": "synthetic — Malformed experience-report sample (unknown status 'approved')."
+}

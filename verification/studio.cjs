@@ -317,6 +317,33 @@ async function test() {
   await load(JSON.parse(fs.readFileSync("verification/fixtures/studio/recovery-plan-malformed.json", "utf8")));
   assertInvalid();
 
-  console.log("Studio job, inventory, invalid input, contract, verification, IR, project, events, worker-outcome, job-manifest (32), provisional inventory-v2, review-plan, attempt-plan, benchmark-report, resource-report and recovery-plan checks passed");
+  // Experience ledger view (synthetic fixture, hand-typed expectations).
+  const expValid = JSON.parse(fs.readFileSync("verification/fixtures/studio/experience-report-valid.json", "utf8"));
+  await load(expValid);
+  assert.equal(elements["[role=status]"].textContent, "demo / lessons / 4 retained (rev 9)");
+  const expLines = elements.pre.textContent.split("\n");
+  assert.ok(expLines.includes("read-only lesson metadata for this job only; no lesson is approved for reuse; authority: none"));
+  assert.ok(expLines.includes("  proposed 1 / stale 1 / expired 1 / revoked 1"));
+  assert.ok(expLines.includes("Reuse source  none (no approved reuse exists)"));
+  assert.ok(expLines.includes("  Status  proposed (retained metadata; not approved for reuse)"));
+  assert.ok(expLines.includes("  Status  stale (job or verification changed; not reusable)"));
+  assert.ok(expLines.includes("  Status  expired (not reusable)"));
+  assert.ok(expLines.includes("  Status  revoked (evidence retained; not reusable)"));
+  assert.ok(expLines.includes("  Expires (UTC)  2023-11-14T22:13:20.000Z"));
+  assert.ok(expLines.includes("Not available in core: approve for reuse, reject, delete, rollback."));
+  assert.ok(expLines.filter(l => l.startsWith("  Status  ")).every(l => /not (approved for reuse|reusable)/.test(l)));
+  await load(JSON.parse(fs.readFileSync("verification/fixtures/studio/experience-report-malformed.json", "utf8")));
+  assertInvalid();
+  await load({...expValid, authority: "core"});
+  assertInvalid();
+  await load({...expValid, proposals: [expValid.proposals[0], expValid.proposals[0]]});
+  assertInvalid();
+  await load({...expValid, proposals: [{...expValid.proposals[0], note: "token=abc"}]});
+  assertInvalid();
+  await load({...expValid, proposals: []});
+  assert.equal(elements["[role=status]"].textContent, "demo / lessons / 0 retained (rev 9)");
+  assert.ok(elements.pre.textContent.split("\n").includes("No retained lesson proposals."));
+
+  console.log("Studio job, inventory, invalid input, contract, verification, IR, project, events, worker-outcome, job-manifest (32), provisional inventory-v2, review-plan, attempt-plan, benchmark-report, resource-report, recovery-plan and experience-ledger checks passed");
 }
 test().catch(error => { console.error(error); process.exitCode = 1; });

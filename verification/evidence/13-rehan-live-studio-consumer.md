@@ -51,7 +51,7 @@ The original source bytes (`03205cda…a75d5`) are unchanged after the full life
 | Command | Result |
 | --- | --- |
 | `node verification/studio_live.cjs` | 28 passed, Docker stages SKIP (reported) |
-| `SOULFORGE_CONTAINER_TEST=1 node verification/studio_live.cjs` | 30 passed |
+| `SOULFORGE_CONTAINER_TEST=1 node verification/studio_live.cjs` | 30 passed (38 after the experience-ledger checks in evidence 16) |
 | Mutation: temp copy of Studio renders committed state as `verified` | detected, check failed on the crash/committed-state assertion |
 | Leftover processes (`sleep 60` stub) or temp workspaces after runs | none |
 
