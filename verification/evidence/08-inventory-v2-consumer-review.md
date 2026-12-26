@@ -56,3 +56,12 @@ Three different job/hash wrapper shapes currently exist across the formats:
 - **Inventory v2 (`intelligence/proposals/inventory-v2.example.json`):** `job_id` (string) + top-level `sha256`
 
 **Question for Akshay and Rudraraj:** Which wrapper shape is canonical going forward so Rust, Python, and Studio do not have to maintain three incompatible dispatch shapes?
+
+## 4. Real-browser load result (2026-12-26, independent run)
+
+- **Commit:** `fbda45e714aa9aa42ca605eeabc4335d87714c63` (branch `rehan/soulforge-pdf-roadmap-execution`, clean tree)
+- **Environment:** Linux x86_64, headless Firefox (fresh profile, `--no-remote`), `studio/index.html` loaded unmodified via a throwaway harness in `/tmp` that attaches the file to the real `<input type="file">` and fires `change`, so the real `select.onchange` handler runs.
+- **Input:** `intelligence/proposals/inventory-v2.example.json`, SHA-256 `1876f4a20391cbfef7be2deb5aa480e9555b6ef467e05bc66df6dcbde25a7745`.
+- **Observed status line (screenshot):** `Choose a valid SoulForge job or report up to 16 MB.`
+- **Conclusion:** the raw example is rejected as a whole by the real browser consumer, matching the VM harness and the static trace in section 1. Section 2 remains a draft; the 11 field decisions and the canonical wrapper (section 3) still need confirmation from Rehan, Akshay and Rudraraj. This section does not approve inventory v2.
+- Only the first case in the harness was captured in the screenshot. Per-case browser results for the wrapped fixtures are not recorded here; those are covered by `node verification/studio.cjs` (passed on this commit).
