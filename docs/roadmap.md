@@ -275,3 +275,11 @@ project source; third-party/fixture provenance remains a release gate. HOLD.
 ## 26 December published checkpoint
 
 See [Akshay integration checkpoint](akshay-integration-checkpoint-2026-12-26.md) and [security boundaries](../SECURITY.md) for current test evidence and limits. Commit `a73ecb6` passed both hosted jobs; this is not milestone acceptance. Formal v0.1 vertical slice remains HOLD; no V1.0 release.
+
+## Fresh-source recovery checkpoint
+
+The [fresh recovery command](fresh-recovery.md) offers a reviewed, source-only
+restart preparation for unlocked failed or unfinished jobs. It keeps the old
+journal and partial outputs intact. This is a partial v0.1.1 recovery
+deliverable; OS-owned process-tree cancellation, authenticated terminal
+evidence and same-job resume remain open.

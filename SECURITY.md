@@ -69,3 +69,16 @@ owned process-tree cancellation and resume, general Verify/Export isolation,
 third-party dependencies and fixture provenance, malicious-input and filesystem
 race risks, and recovery/rollback evidence. Do not claim zero security findings
 or V1.0 readiness until those gates are reviewed and accepted.
+
+The [fresh recovery command](docs/fresh-recovery.md) requires explicit approval,
+the reviewed revision and the exact copied-source digest, refuses preexisting
+locks and destination directories, and imports only the checked bytes into a
+new job. The old job's terminal process state remains unproven. It does not
+adopt artifacts, terminate processes, or execute a recovered job; it is not
+authorization to remove a stale lock or resume an interrupted job. It still
+relies on the trusted local workspace and cooperative native writers.
+
+The static worker ownership guard also attempts bounded direct-child cleanup
+on post-spawn setup or polling errors. It does not convert an ambiguous outcome
+into terminal evidence, nor kill a process selected by PID or name. Descendants
+and container cleanup remain separate gates.

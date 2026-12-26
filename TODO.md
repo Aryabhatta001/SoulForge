@@ -74,6 +74,9 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 
 - [x] Akshay: add opt-in versioned JSON diagnostics for native contract validation.
 - [x] Akshay: expose a read-only recovery plan from the committed journal and output observations.
+- [x] Akshay: add [reviewed fresh-source recovery](docs/fresh-recovery.md), preserving the old job and refusing existing destination or lock; no process is started.
+- [x] Akshay: add direct-child cleanup on early static-worker setup/polling exit; the owned inert fixture passes, without treating descendants as terminated.
+- [ ] Akshay: prove OS-owned process-tree termination before accepting in-place cancellation or resume; do not treat a fresh-job receipt as termination evidence.
 - [x] Akshay: classify worker launch, exit and rejected-report failures without recording raw worker output.
 - [x] Akshay: publish a draft worker outcome contract and validate it in Rust without running a worker.
 - [x] Akshay: add the offline CLI acceptance gate for outcome non-promotion, lock preservation and input integrity.

@@ -40,7 +40,9 @@ mod review;
 mod spec;
 pub use attempt::AttemptPlan;
 pub use benchmark::{BenchmarkReport, ImplementationTiming, TimingSummary};
-pub use recovery::{RecordedFailure, RecoveryPlan, RecoveryRecommendation, UncommittedOutput};
+pub use recovery::{
+    FreshRecoveryReceipt, RecordedFailure, RecoveryPlan, RecoveryRecommendation, UncommittedOutput,
+};
 pub use review::ReviewPlan;
 pub use spec::SpecPlan;
 
@@ -165,12 +167,18 @@ impl JobStore {
     pub fn import(workspace: &Path, id: &str, input: &Path) -> io::Result<Self> {
         let store = Self::location(workspace, id)?;
         let bytes = read_file(input, 1024 * 1024)?;
-        let source = SourceSnapshot::from_bytes(&bytes)?;
+        store.import_bytes(&bytes)
+    }
+
+    fn import_bytes(self, bytes: &[u8]) -> io::Result<Self> {
+        let store = self;
+        let source = SourceSnapshot::from_bytes(bytes)?;
         fs::create_dir(&store.project)?;
-        write_new(&store.project.join("source.py"), &bytes)?;
+        write_new(&store.project.join("source.py"), bytes)?;
         write_new(
             &store.project.join("job.json"),
-            &serde_json::to_vec_pretty(&JobManifest::new(id).map_err(invalid)?).map_err(invalid)?,
+            &serde_json::to_vec_pretty(&JobManifest::new(&store.id).map_err(invalid)?)
+                .map_err(invalid)?,
         )?;
         store.create_journal()?;
         store.append(EventData::Imported { source })?;

@@ -166,3 +166,163 @@ fn recovery_plan_is_read_only_and_distinguishes_an_observed_lock() {
     assert_eq!(fs::read(&pending).unwrap(), b"not a committed event");
     assert_eq!(fs::read(&partial).unwrap(), b"partial");
 }
+
+#[test]
+fn fresh_recovery_copies_only_reviewed_input_and_preserves_failed_job() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let workspace = root.join("workspace");
+    let source = b"raise RuntimeError('must not execute')\n";
+    fs::write(root.join("input.py"), source).unwrap();
+    assert!(cli(root, &["init"]).status.success());
+    assert!(cli(root, &["import", "demo", "input.py"]).status.success());
+    let store = JobStore::open(&workspace, "demo").unwrap();
+    let digest = store.project().unwrap().source.sha256;
+    let writer = store.writer().unwrap();
+    writer.start(JobAction::Analyze).unwrap();
+    let partial_dir = workspace.join("artifacts/job-demo");
+    fs::create_dir(&partial_dir).unwrap();
+    let partial = partial_dir.join("analysis.json");
+    fs::write(&partial, b"partial output must survive").unwrap();
+    let journal = cli(root, &["events", "demo"]).stdout;
+    let recover = |id: &str, revision: &str, sha: &str, approve: bool| {
+        let mut args = vec![
+            "recover-fresh",
+            "demo",
+            id,
+            "--revision",
+            revision,
+            "--source-sha256",
+            sha,
+        ];
+        if approve {
+            args.push("--approve");
+        }
+        cli(root, &args)
+    };
+    assert!(!recover("fresh", "2", &digest, true).status.success());
+    assert!(workspace.join("projects/job-demo/.soulforge/lock").exists());
+    assert!(!workspace.join("projects/job-fresh").exists());
+    drop(writer);
+    assert!(!recover("fresh", "2", &digest, false).status.success());
+    assert!(!recover("fresh", "1", &digest, true).status.success());
+    assert!(
+        !recover("fresh", "2", &"0".repeat(64), true)
+            .status
+            .success()
+    );
+    assert!(!recover("demo", "2", &digest, true).status.success());
+    fs::create_dir(workspace.join("artifacts/job-collision")).unwrap();
+    assert!(!recover("collision", "2", &digest, true).status.success());
+    let old_source = workspace.join("projects/job-demo/source.py");
+    fs::write(&old_source, b"tampered").unwrap();
+    assert!(!recover("fresh", "2", &digest, true).status.success());
+    fs::write(&old_source, source).unwrap();
+    assert!(!workspace.join("projects/job-fresh").exists());
+    let result = recover("fresh", "2", &digest, true);
+    assert!(result.status.success(), "{result:?}");
+    let receipt: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(receipt["kind"], "fresh_recovery");
+    assert_eq!(receipt["previous_job_id"], "demo");
+    assert_eq!(receipt["previous_revision"], 2);
+    assert_eq!(receipt["new_job_id"], "fresh");
+    assert_eq!(receipt["new_revision"], 1);
+    assert_eq!(receipt["source_sha256"], digest);
+    assert_eq!(receipt["previous_process_state"], "unproven");
+    assert_eq!(receipt["execution_started"], false);
+    let fresh = JobStore::open(&workspace, "fresh").unwrap();
+    let project = fresh.project().unwrap();
+    assert_eq!(project.source, store.project().unwrap().source);
+    assert_eq!(project.revision, 1);
+    assert!(project.active_action.is_none());
+    assert!(project.artifacts.is_empty());
+    assert_eq!(fresh.events().unwrap().len(), 1);
+    assert!(!workspace.join("artifacts/job-fresh").exists());
+    assert_eq!(fs::read(&old_source).unwrap(), source);
+    assert_eq!(
+        fs::read(workspace.join("projects/job-fresh/source.py")).unwrap(),
+        source
+    );
+    assert_eq!(cli(root, &["events", "demo"]).stdout, journal);
+    assert_eq!(fs::read(&partial).unwrap(), b"partial output must survive");
+    assert!(!workspace.join("projects/job-demo/.soulforge/lock").exists());
+    assert!(!recover("fresh", "2", &digest, true).status.success());
+    assert_eq!(fresh.events().unwrap().len(), 1);
+}
+
+#[test]
+fn fresh_recovery_requires_a_recovery_issue() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    fs::write(root.join("input.py"), b"print('not executed')\n").unwrap();
+    assert!(cli(root, &["init"]).status.success());
+    assert!(cli(root, &["import", "demo", "input.py"]).status.success());
+    let store = JobStore::open(&root.join("workspace"), "demo").unwrap();
+    let digest = store.project().unwrap().source.sha256;
+    let result = cli(
+        root,
+        &[
+            "recover-fresh",
+            "demo",
+            "fresh",
+            "--approve",
+            "--revision",
+            "1",
+            "--source-sha256",
+            &digest,
+        ],
+    );
+    assert!(!result.status.success());
+    assert!(!root.join("workspace/projects/job-fresh").exists());
+    assert_eq!(store.events().unwrap().len(), 1);
+}
+
+#[test]
+fn fresh_recovery_of_recorded_failure_has_single_winner_for_same_destination() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let workspace = root.join("workspace");
+    fs::write(root.join("input.py"), b"print('not executed')\n").unwrap();
+    assert!(cli(root, &["init"]).status.success());
+    assert!(cli(root, &["import", "demo", "input.py"]).status.success());
+    let store = JobStore::open(&workspace, "demo").unwrap();
+    let writer = store.writer().unwrap();
+    writer.start(JobAction::Analyze).unwrap();
+    writer
+        .fail(JobAction::Analyze, "synthetic worker failure")
+        .unwrap();
+    drop(writer);
+    let digest = store.project().unwrap().source.sha256;
+    let journal = cli(root, &["events", "demo"]).stdout;
+    let fresh = || {
+        cli(
+            root,
+            &[
+                "recover-fresh",
+                "demo",
+                "fresh",
+                "--approve",
+                "--revision",
+                "3",
+                "--source-sha256",
+                &digest,
+            ],
+        )
+    };
+    let results = std::thread::scope(|scope| {
+        let first = scope.spawn(fresh);
+        let second = scope.spawn(fresh);
+        [first.join().unwrap(), second.join().unwrap()]
+    });
+    assert_eq!(results.iter().filter(|r| r.status.success()).count(), 1);
+    assert_eq!(cli(root, &["events", "demo"]).stdout, journal);
+    assert_eq!(
+        JobStore::open(&workspace, "fresh")
+            .unwrap()
+            .events()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(!workspace.join("projects/job-demo/.soulforge/lock").exists());
+}

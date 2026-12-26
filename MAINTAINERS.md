@@ -44,3 +44,7 @@ Akshay published [`a73ecb6`](https://github.com/Aryabhatta001/SoulForge/commit/a
 The [Akshay fixture reconciliation](docs/akshay-fixture-reconciliation-2026-12-26.md) verifies 18/18 exact previously owner-confirmed file hashes. This does not cover Rudraraj, third-party assets or formal release acceptance.
 
 Hosted [Windows and isolated checks](https://github.com/Aryabhatta001/SoulForge/actions/runs/51978892362) passed for `a73ecb6`. Current security boundaries are in [SECURITY.md](SECURITY.md); no release approval.
+
+Akshay's [fresh-source recovery](docs/fresh-recovery.md) is a separate core
+command with a stdout receipt. Rehan's future consumer review remains separate;
+no shared schema, cancellation/resume or release approval is implied.

@@ -111,6 +111,23 @@ Additional draft read-only commands (not worker lifecycle authority):
 .\target\debug\soulforge.exe inspect-inventory-v2 demo --workspace workspace
 ```
 
+### Reviewed fresh-job recovery
+
+When `recovery-plan` recommends `use_fresh_job` or `review_failure`, inspect
+the old job's exact revision and source SHA-256 with `status --json`. A
+[reviewed fresh import](docs/fresh-recovery.md) creates a distinct job containing
+only the verified copied source:
+
+```powershell
+.\target\debug\soulforge.exe recover-fresh demo demo-recovered --approve --revision N --source-sha256 EXACT_HEX --workspace workspace
+```
+
+It never runs code, clears a preexisting lock, modifies old outputs, or proves
+that an old process stopped. The new job starts at Imported, revision 1.
+This is not same-job resume.
+The static worker also attempts bounded cleanup of its directly owned child on
+post-spawn errors; descendant termination remains unproven.
+
 ### Guarded static worker recovery
 
 Only Analyze and Draft support the explicit [reviewed static retry](docs/static-retry-2026-12-23.md). Inspect a failed job and substitute its exact freshly reviewed revision and source SHA-256:

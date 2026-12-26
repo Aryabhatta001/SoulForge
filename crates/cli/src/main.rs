@@ -86,6 +86,18 @@ enum Action {
     },
     /// Report unfinished work and uncommitted output without modifying the job
     RecoveryPlan(Job),
+    /// Copy only reviewed source into a fresh job; never resume or terminate old work
+    RecoverFresh {
+        #[command(flatten)]
+        job: Job,
+        new_id: String,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        revision: u64,
+        #[arg(long)]
+        source_sha256: String,
+    },
     /// Copy exact approved manifest-listed Python source bytes into a separate bundle
     BundleImport {
         manifest: PathBuf,
@@ -522,6 +534,11 @@ fn main() -> ExitCode {
             );
             Ok(())
         }),
+        Action::RecoverFresh { job, new_id, approve, revision, source_sha256 } =>
+            JobStore::recover_fresh(&job.workspace, &job.id, &new_id, approve, revision, &source_sha256)
+                .map_err(|e| e.to_string())
+                .and_then(|receipt| serde_json::to_string_pretty(&receipt).map_err(|e| e.to_string()))
+                .map(|json| { println!("{json}"); ExitCode::SUCCESS }),
         Action::BundleImport {manifest,source_root,workspace,approve,manifest_sha256} =>
             soulforge_core::store::import_bundle(&workspace,&source_root,&manifest,approve,&manifest_sha256)
                 .map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string()))

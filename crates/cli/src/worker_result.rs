@@ -3,7 +3,7 @@ use soulforge_core::project::JobAction;
 use std::{
     fmt,
     io::{self, Read},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -202,22 +202,71 @@ fn before_static_deadline(now: Instant, deadline: Instant) -> bool {
     now < deadline
 }
 
+/// Own the directly spawned child across every static setup/polling exit.
+/// A failure in pipe extraction or reader creation must not silently abandon
+/// that child. The guard never enumerates processes or claims tree termination.
+struct StaticChild {
+    child: Child,
+    cleanup_attempted: bool,
+}
+
+impl StaticChild {
+    fn new(child: Child) -> Self {
+        Self {
+            child,
+            cleanup_attempted: false,
+        }
+    }
+
+    fn stop_and_reap(&mut self) -> bool {
+        self.cleanup_attempted = true;
+        match self.child.try_wait() {
+            Ok(Some(_)) => return true,
+            Ok(None) => {}
+            // If terminal state cannot be checked, do not issue a blind kill.
+            Err(_) => return false,
+        }
+        let _ = self.child.kill();
+        let grace = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < grace {
+            match self.child.try_wait() {
+                Ok(Some(_)) => return true,
+                Ok(None) => thread::sleep(Duration::from_millis(10)),
+                Err(_) => break,
+            }
+        }
+        false
+    }
+}
+
+impl Drop for StaticChild {
+    fn drop(&mut self) {
+        if !self.cleanup_attempted {
+            self.stop_and_reap();
+        }
+    }
+}
+
 fn spawn_static_with_deadline(
     cmd: &mut Command,
     timeout: Duration,
 ) -> Result<WorkerOutput, WorkerFailure> {
-    let mut child = cmd
+    let child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| WorkerFailure::Spawn(error.kind()))?;
     let deadline = Instant::now() + timeout;
+    // Install the ownership guard before any fallible post-spawn operation.
+    let mut child = StaticChild::new(child);
     let stdout = child
+        .child
         .stdout
         .take()
         .ok_or(WorkerFailure::Wait(io::ErrorKind::Other))?;
     let stderr = child
+        .child
         .stderr
         .take()
         .ok_or(WorkerFailure::Wait(io::ErrorKind::Other))?;
@@ -232,27 +281,14 @@ fn spawn_static_with_deadline(
     let mut status = None;
     loop {
         if !before_static_deadline(Instant::now(), deadline) {
-            if status.is_none() {
-                // Kill only our Child, never a looked-up PID or process tree.
-                let _ = child.kill();
-                let grace = Instant::now() + Duration::from_secs(2);
-                while Instant::now() < grace {
-                    match child.try_wait() {
-                        Ok(Some(value)) => {
-                            status = Some(value);
-                            break;
-                        }
-                        Ok(None) => thread::sleep(Duration::from_millis(10)),
-                        Err(_) => break,
-                    }
-                }
-            }
+            let direct_child_reaped = status.is_some() || child.stop_and_reap();
             return Err(WorkerFailure::StaticTimeout {
-                direct_child_reaped: status.is_some(),
+                direct_child_reaped,
             });
         }
         if status.is_none() {
             status = child
+                .child
                 .try_wait()
                 .map_err(|error| WorkerFailure::Wait(error.kind()))?;
         }
@@ -454,6 +490,14 @@ mod tests {
             Ok("sleep") => {
                 thread::sleep(Duration::from_secs(30));
             }
+            Ok("guard-ready") => {
+                let ready = std::env::var_os("SOULFORGE_CAPTURE_TEST_MARKER").unwrap();
+                let finished = std::env::var_os("SOULFORGE_CAPTURE_TEST_FINISHED").unwrap();
+                std::fs::write(ready, b"owned child started").unwrap();
+                // Independently self-ending if a regression abandons the child.
+                thread::sleep(Duration::from_secs(2));
+                std::fs::write(finished, b"owned child was abandoned").unwrap();
+            }
             Ok("exit") => {
                 io::stdout().write_all(b"owned fixture output").unwrap();
                 io::stdout().flush().unwrap();
@@ -500,6 +544,40 @@ mod tests {
                 .stderr
                 .windows(24)
                 .any(|part| part == b"owned fixture diagnostic")
+        );
+    }
+
+    #[test]
+    fn static_child_guard_reaps_an_owned_fixture_on_early_exit() {
+        let folder = tempfile::tempdir().unwrap();
+        let ready = folder.path().join("ready");
+        let finished = folder.path().join("finished");
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "worker_result::tests::owned_capture_fixture_child",
+                "--nocapture",
+            ])
+            .env("SOULFORGE_CAPTURE_TEST_CHILD", "guard-ready")
+            .env("SOULFORGE_CAPTURE_TEST_MARKER", &ready)
+            .env("SOULFORGE_CAPTURE_TEST_FINISHED", &finished)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let owned = StaticChild::new(child);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !ready.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(ready.exists());
+        // Simulate returning before setting up either output reader.
+        drop(owned);
+        thread::sleep(Duration::from_millis(2200));
+        assert!(
+            !finished.exists(),
+            "owned child survived early-exit cleanup"
         );
     }
 
