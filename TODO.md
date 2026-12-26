@@ -228,3 +228,6 @@ Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md),
 - [x] Recheck 18/18 exact owner-confirmed fixture hashes: [Akshay reconciliation](docs/akshay-fixture-reconciliation-2026-12-26.md). Existing permission receipt remains authoritative for those exact bytes; shared provenance still open.
 
 - [x] Run [combined Windows integration checkpoint](docs/akshay-integration-checkpoint-2026-12-26.md): 101 ordinary Rust tests per profile, 28/28 Python suites, static Studio, CLI 9 passed/1 skip. Live Windows Studio harness blocked at its empty-PATH spawn assumption; Rehan review pending.
+
+- [x] Push latest Akshay core and documentation at `a73ecb6` and verify [Windows and isolated hosted CI](https://github.com/Aryabhatta001/SoulForge/actions/runs/51978892362), both PASS.
+- [x] Recheck current [SECURITY.md](SECURITY.md), root docs and all tracked Markdown paths; relative file-link audit passed. Keep dated handoffs and evidence unchanged. Full security acceptance remains open.

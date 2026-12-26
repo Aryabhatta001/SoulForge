@@ -8,6 +8,12 @@ programs in Docker before exporting the Rust source.
 [daily TODO](TODO.md), [Days 3-7 handover](docs/days-3-7.md),
 [Day 2 contracts](docs/day-2.md), and [milestone roadmap](docs/roadmap.md).
 
+Latest published checkpoint: [`a73ecb6`](https://github.com/Aryabhatta001/SoulForge/commit/a73ecb6cc9aed4bb8962bbc42f43bcd805149339).
+101 ordinary Rust tests passed in each Debug and Release profile, 28/28 Python
+suites and static Studio checks passed; hosted Windows and isolated CI passed.
+The Windows live Studio retry harness remains incomplete. See the [integration
+checkpoint](docs/akshay-integration-checkpoint-2026-12-26.md) and [security boundaries](SECURITY.md).
+
 ## What works today
 
 - Import one trusted Python file and produce a static symbol inventory.

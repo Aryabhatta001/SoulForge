@@ -1,5 +1,11 @@
 # Security
 
+## Supported scope and reporting
+
+SoulForge is a development preview, not a security-certified V1.0 release.
+Only the narrow, documented trusted-input fixtures are verified; do not use
+this preview as an untrusted-code sandbox or a production isolation boundary.
+
 Use authorized inputs, a trusted installation and a private local workspace
 without concurrent writers. Keep secrets, private fixtures, reports and
 workspace data out of public issues and commits. Report suspected issues
@@ -33,7 +39,33 @@ The [static worker gate](docs/static-retry-2026-12-23.md) permits only exact rev
 
 The separate [native fixture v2 runner](docs/native-fixture-runner.md) uses the exact pinned cached image, observes actual sandbox settings before execution and requires separate stopped-container cleanup plus absence confirmation. Version 2 receipts are bound to plan/run/container and terminal evidence; local status refuses missing or altered receipts. This is not authenticated against a hostile workspace/daemon, and it does not authorize other source execution or legacy Verify/Export.
 
+The native [status diagnostic](docs/status-diagnostic.md) fails closed: JSON
+stdout contains a fixed diagnostic code/message and no partial project, source
+bytes, input path or raw OS error. Exit status remains nonzero. Existing stderr
+may include local error details: sanitize it before sharing. The CLI's review
+view displays input and generated source locally; review output may contain
+project data. A diagnostic, checksum or review display is not authorization,
+identity attestation or evidence of safe execution. Studio consumer support
+for the new envelope is pending independent review.
+
+The optional [graph-edge inspection](docs/graph-plan.md) reports only validated
+caller-declared logical edges without source access, dependency installation or
+execution. Its authority is `none`. [Resource evidence v2](docs/resource-evidence-v2-proposal.md)
+is a proposal only, not a new accepted measurement or security guarantee.
+
+## Recovery and remaining security gates
+
 Interrupted actions and partial outputs are retained rather than inferred to be
 successful. A stale lock may remain after a killed process. Preserve the job for
 inspection and import with a fresh ID; do not remove a lock while a writer may be
 active. See [storage limits and interruption behavior](docs/days-3-7.md).
+
+The [26 December integration checkpoint](docs/akshay-integration-checkpoint-2026-12-26.md)
+records ordinary test coverage and the incomplete Windows live Studio harness.
+[Hosted CI for a73ecb6](https://github.com/Aryabhatta001/SoulForge/actions/runs/51978892362)
+passed both Windows and isolated jobs. This is not a comprehensive security
+assessment. Release requires independent review of worker/run authentication,
+owned process-tree cancellation and resume, general Verify/Export isolation,
+third-party dependencies and fixture provenance, malicious-input and filesystem
+race risks, and recovery/rollback evidence. Do not claim zero security findings
+or V1.0 readiness until those gates are reviewed and accepted.

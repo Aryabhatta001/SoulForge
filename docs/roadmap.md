@@ -271,3 +271,7 @@ Actual owned process lifecycle, lock-aware native verification/export, shared
 consumer agreement, licensed behavioral fixtures, measured optimization,
 general adapters and release acceptance remain open. Apache 2.0 selected for
 project source; third-party/fixture provenance remains a release gate. HOLD.
+
+## 26 December published checkpoint
+
+See [Akshay integration checkpoint](akshay-integration-checkpoint-2026-12-26.md) and [security boundaries](../SECURITY.md) for current test evidence and limits. Commit `a73ecb6` passed both hosted jobs; this is not milestone acceptance. Formal v0.1 vertical slice remains HOLD; no V1.0 release.
