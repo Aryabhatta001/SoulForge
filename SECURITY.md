@@ -90,3 +90,9 @@ launch gate. Normal completion requires observed zero active job members.
 Closing the job requests member termination but is not verified post-close
 tree evidence; timeout remains unfinished. This is not an authenticated
 channel, malicious-input sandbox or container cleanup mechanism.
+
+The [static retry plan](docs/static-retry-plan.md) exposes only committed identity,
+attempt counts and a typed advisory disposition. It never launches Python,
+acquires or clears the writer lock, terminates a process, or accepts residual
+output. Actual retry revalidates the exact identity and preconditions under the
+writer lock. A trusted journal is not authenticated termination evidence.

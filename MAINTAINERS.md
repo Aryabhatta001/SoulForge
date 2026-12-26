@@ -52,3 +52,7 @@ no shared schema, cancellation/resume or release approval is implied.
 Akshay's [experimental Windows static containment](docs/windows-contained-static.md)
 is an opt-in native core/CLI change, not team gate acceptance. Rudra and Rehan
 retain their worker protocol and Studio ownership.
+
+Akshay owns the [static retry inspection and stop policy](docs/static-retry-plan.md).
+Rehan retains Studio consumer ownership; Rudra retains worker integration.
+No new shared cancellation or same-job resume contract is accepted.

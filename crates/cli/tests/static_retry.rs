@@ -213,6 +213,15 @@ fn reviewed_retry_runs_the_real_static_greeting_worker() {
     writer.start_worker_action(JobAction::Draft).unwrap();
     writer.fail(JobAction::Draft, FAILED).unwrap();
     drop(writer);
+    let draft_plan = inspect_retry(&f, "draft");
+    assert_eq!(draft_plan["disposition"], "eligible_for_review");
+    assert_eq!(draft_plan["state"], "analyzed");
+    assert_eq!(draft_plan["revision"], 7);
+    assert_eq!(draft_plan["remaining_starts"], 2);
+    assert_eq!(
+        inspect_retry(&f, "analyze")["disposition"],
+        "not_eligible_failure"
+    );
     let result = f.retry("7", &sha256(GREETING), "draft", true);
     assert!(result.status.success(), "{result:?}");
     let drafted = f.store.project().unwrap();
@@ -232,4 +241,151 @@ fn reviewed_retry_runs_the_real_static_greeting_worker() {
             .success()
     );
     assert_eq!(f.store.events().unwrap().len(), 9);
+}
+
+fn inspect_retry(f: &Fixture, action: &str) -> Value {
+    let result = f.command("retry-static-plan", &["--action", action]);
+    assert!(result.status.success(), "{result:?}");
+    serde_json::from_slice(&result.stdout).unwrap()
+}
+
+#[test]
+fn retry_plan_reports_exact_identity_budget_and_no_authority() {
+    let f = Fixture::new();
+    let initial = inspect_retry(&f, "analyze");
+    assert_eq!(initial["disposition"], "not_eligible_failure");
+    assert_eq!(initial["starts"], 0);
+    f.seed_failure(FAILED);
+    let events = f.store.events().unwrap();
+    let report = inspect_retry(&f, "analyze");
+    assert_eq!(report["version"], "1");
+    assert_eq!(report["kind"], "static_retry_plan");
+    assert_eq!(report["authority"], "none");
+    assert_eq!(report["job_id"], "demo");
+    assert_eq!(report["revision"], 3);
+    assert_eq!(report["source_sha256"], sha256(GREETING));
+    assert_eq!(report["state"], "imported");
+    assert_eq!(report["action"], "analyze");
+    assert_eq!(report["starts"], 1);
+    assert_eq!(report["maximum_starts"], 3);
+    assert_eq!(report["remaining_starts"], 2);
+    assert_eq!(report["disposition"], "eligible_for_review");
+    assert_eq!(
+        inspect_retry(&f, "draft")["disposition"],
+        "not_eligible_failure"
+    );
+    assert!(
+        !f.command("retry-static-plan", &["--action", "verify"])
+            .status
+            .success()
+    );
+    assert_eq!(events, f.store.events().unwrap());
+    assert!(
+        !f.workspace
+            .join("projects/job-demo/.soulforge/lock")
+            .exists()
+    );
+    assert!(!f.workspace.join("artifacts/job-demo").exists());
+}
+
+#[test]
+fn retry_plan_never_grants_authority_for_residual_or_lock() {
+    let f = Fixture::new();
+    f.seed_failure(FAILED);
+    let events = f.store.events().unwrap();
+    let residual = f.workspace.join("artifacts/job-demo");
+    fs::create_dir(&residual).unwrap();
+    let sentinel = residual.join("untouched");
+    fs::write(&sentinel, b"partial").unwrap();
+    assert_eq!(
+        inspect_retry(&f, "analyze")["disposition"],
+        "output_already_exists"
+    );
+    let writer = f.store.writer().unwrap();
+    let lock = f.workspace.join("projects/job-demo/.soulforge/lock");
+    let lock_bytes = fs::read(&lock).unwrap();
+    assert_eq!(inspect_retry(&f, "analyze")["disposition"], "lock_observed");
+    assert_eq!(fs::read(lock).unwrap(), lock_bytes);
+    drop(writer);
+    assert_eq!(fs::read(sentinel).unwrap(), b"partial");
+    assert_eq!(events, f.store.events().unwrap());
+}
+
+#[test]
+fn retry_plan_denies_unknown_terminal_state_and_ambiguous_failures() {
+    let f = Fixture::new();
+    let writer = f.store.writer().unwrap();
+    writer.start_worker_action(JobAction::Analyze).unwrap();
+    assert_eq!(inspect_retry(&f, "analyze")["disposition"], "lock_observed");
+    drop(writer);
+    assert_eq!(
+        inspect_retry(&f, "analyze")["disposition"],
+        "unfinished_action"
+    );
+    for diagnostic in [
+        "[worker_wait_failed] Worker terminal state unknown (Other); do not retry",
+        "[worker_exit_failure] worker exited with code 1 (stdout: 0 bytes; stderr: 0 bytes)",
+        "[worker_spawn_failed] Cannot spawn Python worker (Other)",
+    ] {
+        let f = Fixture::new();
+        f.seed_failure(diagnostic);
+        let report = inspect_retry(&f, "analyze");
+        assert_eq!(report["authority"], "none");
+        assert_eq!(report["disposition"], "not_eligible_failure");
+        assert!(!report.to_string().contains(diagnostic));
+    }
+}
+
+#[test]
+fn retry_plan_reflects_exhausted_budget_and_rejects_changed_source() {
+    let f = Fixture::new();
+    f.seed_failure(FAILED);
+    let writer = f.store.writer().unwrap();
+    for _ in 1..STATIC_WORKER_MAX_STARTS {
+        let project = f.store.project().unwrap();
+        writer
+            .start_reviewed_static_retry(
+                JobAction::Analyze,
+                true,
+                project.revision,
+                &project.source.sha256,
+            )
+            .unwrap();
+        writer.fail(JobAction::Analyze, FAILED).unwrap();
+    }
+    drop(writer);
+    let report = inspect_retry(&f, "analyze");
+    assert_eq!(report["starts"], 3);
+    assert_eq!(report["remaining_starts"], 0);
+    assert_eq!(report["disposition"], "attempt_budget_exhausted");
+    let events = f.store.events().unwrap();
+    fs::write(
+        f.workspace.join("projects/job-demo/source.py"),
+        b"changed synthetic source",
+    )
+    .unwrap();
+    let result = f.command("retry-static-plan", &["--action", "analyze"]);
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert_eq!(events, f.store.events().unwrap());
+}
+
+#[test]
+fn retry_plan_is_not_permission_to_retry_with_stale_review() {
+    let f = Fixture::new();
+    f.seed_failure(FAILED);
+    let report = inspect_retry(&f, "analyze");
+    let writer = f.store.writer().unwrap();
+    let revision = report["revision"].as_u64().unwrap();
+    let digest = report["source_sha256"].as_str().unwrap();
+    writer
+        .start_reviewed_static_retry(JobAction::Analyze, true, revision, digest)
+        .unwrap();
+    writer.fail(JobAction::Analyze, FAILED).unwrap();
+    drop(writer);
+    let before = f.store.events().unwrap();
+    let result = f.retry(&revision.to_string(), digest, "analyze", true);
+    assert!(!result.status.success());
+    assert_eq!(before, f.store.events().unwrap());
+    assert_eq!(inspect_retry(&f, "analyze")["remaining_starts"], 1);
 }

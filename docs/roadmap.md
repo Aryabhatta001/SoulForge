@@ -290,3 +290,10 @@ The [opt-in contained static path](windows-contained-static.md) is a partial
 v0.1.1 lifecycle deliverable for trusted native Python 3.13 on Windows.
 Formal process-tree termination proof, explicit cancel/resume authorization,
 container cleanup and independent cross-platform acceptance are still open.
+
+## Static recovery inspection
+
+The [retry-plan command and stop matrix](static-retry-plan.md) distinguish
+reviewable pre-child failures from exhausted budgets, active locks, unfinished
+actions and leftover output. This is a partial v0.1.1 deliverable, not a
+terminal cancellation receipt or acceptance of a shared resume protocol.

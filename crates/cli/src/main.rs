@@ -86,6 +86,13 @@ enum Action {
     },
     /// Report unfinished work and uncommitted output without modifying the job
     RecoveryPlan(Job),
+    /// Inspect bounded static retry eligibility without starting a worker
+    RetryStaticPlan {
+        #[command(flatten)]
+        job: Job,
+        #[arg(long, value_enum)]
+        action: StaticAction,
+    },
     /// Copy only reviewed source into a fresh job; never resume or terminate old work
     RecoverFresh {
         #[command(flatten)]
@@ -735,6 +742,11 @@ fn run_cli() -> ExitCode {
                 "{}",
                 serde_json::to_string_pretty(&plan).map_err(|error| error.to_string())?
             );
+            Ok(())
+        }),
+        Action::RetryStaticPlan { job, action } => inspect(&job, |store| {
+            let plan = store.static_retry_plan(action.into()).map_err(|error| error.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&plan).map_err(|error| error.to_string())?);
             Ok(())
         }),
         Action::RecoverFresh { job, new_id, approve, revision, source_sha256 } =>

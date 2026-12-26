@@ -35,7 +35,7 @@ mod recovery;
 mod resource;
 pub use resource::ResourceReport;
 mod static_retry;
-pub use static_retry::STATIC_WORKER_MAX_STARTS;
+pub use static_retry::{RetryDisposition, STATIC_WORKER_MAX_STARTS, StaticRetryPlan};
 mod review;
 mod spec;
 pub use attempt::AttemptPlan;
@@ -477,9 +477,9 @@ pub struct JobWriter {
     _lock: WriterLock,
 }
 
-impl JobWriter {
-    pub fn start(&self, action: JobAction) -> io::Result<()> {
-        let project = self.store.project()?;
+impl JobStore {
+    // Shared read-only preconditions; a caller must still hold the writer lock to start.
+    fn check_start(&self, project: &Project, action: JobAction) -> io::Result<()> {
         project.state.after(action)?;
         if project.active_action.is_some() {
             return Err(invalid(
@@ -493,7 +493,7 @@ impl JobWriter {
                 .artifacts
                 .iter()
                 .any(|a| a.kind == ArtifactKind::Cargo)
-            && assembly::is_native_cargo(&self.store.artifact_bytes(ArtifactKind::Cargo)?)
+            && assembly::is_native_cargo(&self.artifact_bytes(ArtifactKind::Cargo)?)
         {
             return Err(invalid(
                 "native draft requires reviewed lock-aware verification/export integration; legacy worker is not authorized for it",
@@ -502,7 +502,7 @@ impl JobWriter {
         if project.revision as usize + 2 > MAX_EVENTS {
             return Err(invalid("journal has no room for another complete action"));
         }
-        let journal_size = fs::read_dir(&self.store.journal)?
+        let journal_size = fs::read_dir(&self.journal)?
             .try_fold(0_u64, |size, entry| -> io::Result<u64> {
                 Ok(size + entry?.metadata()?.len())
             })?;
@@ -510,9 +510,9 @@ impl JobWriter {
             return Err(invalid("journal has no room for a complete action"));
         }
         let destination = match action {
-            JobAction::Analyze => Some(self.store.artifacts.clone()),
-            JobAction::Draft => Some(self.store.artifacts.join("draft")),
-            JobAction::Export => Some(self.store.artifacts.join("verified.zip")),
+            JobAction::Analyze => Some(self.artifacts.clone()),
+            JobAction::Draft => Some(self.artifacts.join("draft")),
+            JobAction::Export => Some(self.artifacts.join("verified.zip")),
             JobAction::Verify => None,
         };
         if let Some(path) = destination
@@ -523,6 +523,14 @@ impl JobWriter {
                 format!("output already exists: {}", path.display()),
             ));
         }
+        Ok(())
+    }
+}
+
+impl JobWriter {
+    pub fn start(&self, action: JobAction) -> io::Result<()> {
+        let project = self.store.project()?;
+        self.store.check_start(&project, action)?;
         self.store.append(EventData::Started { action })
     }
 

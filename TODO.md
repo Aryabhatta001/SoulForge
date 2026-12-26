@@ -239,3 +239,6 @@ Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md),
   aliases in the [experimental Windows static containment path](docs/windows-contained-static.md).
 - [ ] Akshay: complete independent Windows containment/dependency review,
   explicit cancellation request lifecycle, termination receipts and same-job resume.
+
+- [x] Akshay: expose read-only [static retry plan and stop matrix](docs/static-retry-plan.md), sharing the native retry/start checks; no cancellation or resume authority.
+- [ ] Shared: approve exact run identity, cancellation signaling, OS-owned terminal and residual receipts; independently test before enabling state changes.

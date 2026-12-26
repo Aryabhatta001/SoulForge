@@ -135,8 +135,11 @@ Only Analyze and Draft support the explicit [reviewed static retry](docs/static-
 ```powershell
 .\target\debug\soulforge.exe status demo --json --workspace workspace
 .\target\debug\soulforge.exe recovery-plan demo --workspace workspace
+.\target\debug\soulforge.exe retry-static-plan demo --action analyze --workspace workspace
 .\target\debug\soulforge.exe retry-static demo --action analyze --approve --revision N --source-sha256 EXACT_HEX --workspace workspace
 ```
+
+The read-only [retry and stop policy](docs/static-retry-plan.md) reports the exact reviewed input and attempt budget, lock or residual blockers, and an advisory disposition. It grants no execution authority and does not alter existing recovery-plan JSON.
 
 The fixed cap is three lifetime starts per job/action, including the initial start. Retry is only for eligible pre-child setup/spawn failures, not worker exits, unknown outcomes, changed source, stale review, leftover output or unresolved action/lock. [Bounded capture](docs/worker-capture-2026-12-23.md) retains at most 64 KiB per stdout/stderr stream, drains concurrently and rejects overflow. The [static deadline](docs/static-deadline-2026-12-23.md) is 60 seconds after successful spawn, with up to two seconds of direct-child reaping polls after a timeout. Timeout/ambiguous wait preserves the unfinished journal and blocks further starts; no whole-process-tree termination, general cancellation/resume or Verify/Export deadline is claimed.
 
