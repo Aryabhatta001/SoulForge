@@ -1,0 +1,28 @@
+{
+  "version": "1",
+  "job_id": "demo",
+  "revision": 7,
+  "source_sha256": "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5",
+  "rust_sha256": "66bbf497585cdb4ea48d4930b337697adb6c3fe13b46939eaebcce29fe0ca960",
+  "verified_stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9",
+  "evidence_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+  "python": {
+    "image_id": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+    "tag": "python:3.13-slim",
+    "empty_container": { "count": 3, "min_ms": 110.0, "median_ms": 120.0, "max_ms": 130.0 },
+    "workload_container": { "count": 3, "min_ms": 180.0, "median_ms": 190.0, "max_ms": 200.0 },
+    "first_command": { "count": 3, "min_ms": 25.0, "median_ms": 26.0, "max_ms": 28.0 },
+    "subsequent_commands": { "count": 6, "min_ms": 22.0, "median_ms": 23.0, "max_ms": 24.0 },
+    "compilation": null
+  },
+  "rust": {
+    "image_id": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+    "tag": "rust:1.90-slim",
+    "empty_container": { "count": 3, "min_ms": 115.0, "median_ms": 125.0, "max_ms": 135.0 },
+    "workload_container": { "count": 3, "min_ms": 300.0, "median_ms": 310.0, "max_ms": 320.0 },
+    "first_command": { "count": 3, "min_ms": 2.0, "median_ms": 2.5, "max_ms": 3.0 },
+    "subsequent_commands": { "count": 6, "min_ms": 1.5, "median_ms": 2.0, "max_ms": 2.5 },
+    "compilation": { "count": 3, "min_ms": 170.0, "median_ms": 180.0, "max_ms": 190.0 }
+  },
+  "qualification": "synthetic — Reported wall-clock timing sample only; no RAM or speed superiority claim."
+}

@@ -1,0 +1,70 @@
+{
+  "version": "1",
+  "job_id": "demo",
+  "revision": 7,
+  "evidence_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+  "source_sha256": "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5",
+  "rust_sha256": "66bbf497585cdb4ea48d4930b337697adb6c3fe13b46939eaebcce29fe0ca960",
+  "verified_stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9",
+  "workload_sha256": "8888888888888888888888888888888888888888888888888888888888888888",
+  "environment_sha256": "9999999999999999999999999999999999999999999999999999999999999999",
+  "toolchain_id": "rustc-1.100.1-python-3.13.14",
+  "hardware": "synthetic-cpu",
+  "os": "linux",
+  "power_mode": "ac",
+  "workload": "greeting",
+  "sampler_version": "synthetic-0.1",
+  "modes": [
+    {
+      "mode": "warm",
+      "original": {
+        "run_ids": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+        "startup_ms": { "count": 3, "min": 20, "median": 22.0, "max": 25 },
+        "footprint_bytes": { "count": 3, "min": 50000000, "median": 50000000.0, "max": 50000000 },
+        "initial_private_bytes": { "count": 3, "min": 8000000, "median": 8100000.0, "max": 8200000 },
+        "peak_private_bytes": { "count": 3, "min": 9000000, "median": 9100000.0, "max": 9200000 },
+        "initial_working_set_bytes": { "count": 3, "min": 10000000, "median": 10100000.0, "max": 10200000 },
+        "peak_working_set_bytes": { "count": 3, "min": 11000000, "median": 11100000.0, "max": 11200000 },
+        "cpu_ms": { "count": 3, "min": 15, "median": 16.0, "max": 18 },
+        "peak_process_count": { "count": 3, "min": 1, "median": 1.0, "max": 1 }
+      },
+      "candidate": {
+        "run_ids": ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
+        "startup_ms": { "count": 3, "min": 2, "median": 3.0, "max": 4 },
+        "footprint_bytes": { "count": 3, "min": 400000, "median": 400000.0, "max": 400000 },
+        "initial_private_bytes": { "count": 3, "min": 1000000, "median": 1050000.0, "max": 1100000 },
+        "peak_private_bytes": { "count": 3, "min": 1200000, "median": 1250000.0, "max": 1300000 },
+        "initial_working_set_bytes": { "count": 3, "min": 1500000, "median": 1550000.0, "max": 1600000 },
+        "peak_working_set_bytes": { "count": 3, "min": 1700000, "median": 1750000.0, "max": 1800000 },
+        "cpu_ms": { "count": 3, "min": 1, "median": 2.0, "max": 3 },
+        "peak_process_count": { "count": 3, "min": 1, "median": 1.0, "max": 1 }
+      }
+    },
+    {
+      "mode": "cold",
+      "original": {
+        "run_ids": ["cccccccccccccccccccccccccccccccc"],
+        "startup_ms": { "count": 3, "min": 40, "median": 42.0, "max": 45 },
+        "footprint_bytes": { "count": 3, "min": 50000000, "median": 50000000.0, "max": 50000000 },
+        "initial_private_bytes": { "count": 3, "min": 8000000, "median": 8100000.0, "max": 8200000 },
+        "peak_private_bytes": { "count": 3, "min": 9500000, "median": 9600000.0, "max": 9700000 },
+        "initial_working_set_bytes": { "count": 3, "min": 10000000, "median": 10100000.0, "max": 10200000 },
+        "peak_working_set_bytes": { "count": 3, "min": 11500000, "median": 11600000.0, "max": 11700000 },
+        "cpu_ms": { "count": 3, "min": 18, "median": 19.0, "max": 20 },
+        "peak_process_count": { "count": 3, "min": 1, "median": 1.0, "max": 1 }
+      },
+      "candidate": {
+        "run_ids": ["dddddddddddddddddddddddddddddddd"],
+        "startup_ms": { "count": 3, "min": 5, "median": 6.0, "max": 7 },
+        "footprint_bytes": { "count": 3, "min": 400000, "median": 400000.0, "max": 400000 },
+        "initial_private_bytes": { "count": 3, "min": 1000000, "median": 1050000.0, "max": 1100000 },
+        "peak_private_bytes": { "count": 3, "min": 1300000, "median": 1350000.0, "max": 1400000 },
+        "initial_working_set_bytes": { "count": 3, "min": 1500000, "median": 1550000.0, "max": 1600000 },
+        "peak_working_set_bytes": { "count": 3, "min": 1800000, "median": 1850000.0, "max": 1900000 },
+        "cpu_ms": { "count": 3, "min": 2, "median": 3.0, "max": 4 },
+        "peak_process_count": { "count": 3, "min": 1, "median": 1.0, "max": 1 }
+      }
+    }
+  ],
+  "qualification": "synthetic — Supplied whole-tree labels and samples only; not attested."
+}

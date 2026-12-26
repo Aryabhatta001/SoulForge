@@ -56,7 +56,13 @@ const IMPORT_CLASSES = new Set(["stdlib", "relative", "third_party", "unresolved
 const SIDE_EFFECT_CATEGORIES = new Set(["file", "process", "network", "environment", "eval_exec"]);
 const DYNAMIC_IMPORT_APIS = new Set(["__import__", "importlib.import_module"]);
 const CLI_ARG_TYPES = new Set(["str", "int", "float", "bool"]);
+const UNCOMMITTED_OUTPUTS = new Set(["analysis_directory", "draft_directory", "archive"]);
+const RECOVERY_RECS = new Set(["no_issue_observed", "review_lock", "use_fresh_job", "review_failure"]);
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const isImageId = value => typeof value === "string" && value.startsWith("sha256:") && digest(value.slice(7));
+const isPosFinite = value => typeof value === "number" && Number.isFinite(value) && value > 0;
+const isNonNegFinite = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
+const nullUnknown = value => value === null ? "unknown" : String(value);
 const isUint32 = value => Number.isInteger(value) && value >= 0 && value <= 4294967295;
 const hasKeys = (obj, keys) => obj !== null && typeof obj === "object" && !Array.isArray(obj) &&
   Object.keys(obj).length === keys.length && keys.every(key => Object.hasOwn(obj, key));
@@ -249,6 +255,139 @@ function checkInventoryV2Inspection(data) {
         typeof u.reason !== "string" || !u.reason.trim()) throw Error();
   }
 }
+function checkBehaviorObj(b) {
+  if (!hasKeys(b, ["version", "target", "stdout", "stderr", "exit_code", "evidence",
+      "source_sha256", "rust_sha256"]) || b.version !== "1" || b.target !== "linux-utf8" ||
+      typeof b.stdout !== "string" || b.stderr !== "" || b.exit_code !== 0 ||
+      !Array.isArray(b.evidence) || b.evidence.length === 0 ||
+      !digest(b.source_sha256) || !digest(b.rust_sha256)) throw Error();
+  for (const row of b.evidence) {
+    if (!hasKeys(row, ["line", "stdout"]) || !Number.isInteger(row.line) || row.line < 1 ||
+        typeof row.stdout !== "string") throw Error();
+  }
+}
+function checkReviewPlan(data) {
+  const keys = Object.keys(data);
+  const allowed = new Set(["version", "job_id", "revision", "state", "source", "artifacts",
+    "behavior", "expected_stdout_sha256", "prior_verification", "native_assembly", "qualification"]);
+  const required = ["version", "job_id", "revision", "state", "source", "artifacts",
+    "behavior", "expected_stdout_sha256", "prior_verification", "qualification"];
+  if (!keys.every(k => allowed.has(k)) || !required.every(k => Object.hasOwn(data, k)) ||
+      data.version !== "1" || typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !STATES.has(data.state) || !Array.isArray(data.artifacts) || data.artifacts.length > 5 ||
+      !digest(data.expected_stdout_sha256) ||
+      typeof data.qualification !== "string" || !data.qualification) throw Error();
+  checkSource(data.source);
+  for (const a of data.artifacts) checkArtifact(a);
+  checkBehaviorObj(data.behavior);
+  if (data.prior_verification !== null) checkVerification(data.prior_verification);
+}
+function checkAttemptPlan(data) {
+  if (!hasKeys(data, ["version", "job_id", "revision", "source_sha256", "action",
+      "requested_max_attempts", "started", "succeeded", "failed", "unfinished",
+      "remaining", "exhausted", "state_allows_action", "blockers", "authority", "qualification"]) ||
+      data.version !== "1" || typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !digest(data.source_sha256) || !ACTIONS.has(data.action) ||
+      !Number.isInteger(data.requested_max_attempts) || data.requested_max_attempts < 1 ||
+      data.requested_max_attempts > 32 ||
+      !Number.isInteger(data.started) || data.started < 0 ||
+      !Number.isInteger(data.succeeded) || data.succeeded < 0 ||
+      !Number.isInteger(data.failed) || data.failed < 0 ||
+      typeof data.unfinished !== "boolean" ||
+      !Number.isInteger(data.remaining) || data.remaining < 0 ||
+      typeof data.exhausted !== "boolean" ||
+      typeof data.state_allows_action !== "boolean" ||
+      !Array.isArray(data.blockers) || !data.blockers.every(b => typeof b === "string" && b) ||
+      data.authority !== "none" ||
+      typeof data.qualification !== "string" || !data.qualification) throw Error();
+}
+function checkRecoveryPlan(data) {
+  if (!hasKeys(data, ["version", "job_id", "revision", "state", "unfinished_action",
+      "recorded_failure", "lock_observed", "uncommitted_outputs", "recommendation"]) ||
+      data.version !== "1" || typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !STATES.has(data.state) ||
+      !(data.unfinished_action === null || ACTIONS.has(data.unfinished_action)) ||
+      typeof data.lock_observed !== "boolean" ||
+      !Array.isArray(data.uncommitted_outputs) ||
+      !data.uncommitted_outputs.every(o => UNCOMMITTED_OUTPUTS.has(o)) ||
+      !RECOVERY_RECS.has(data.recommendation)) throw Error();
+  if (data.recorded_failure !== null) {
+    if (!hasKeys(data.recorded_failure, ["action", "message"]) ||
+        !ACTIONS.has(data.recorded_failure.action) ||
+        typeof data.recorded_failure.message !== "string") throw Error();
+  }
+}
+function checkTimingSummary(s) {
+  if (!hasKeys(s, ["count", "min_ms", "median_ms", "max_ms"]) ||
+      !Number.isInteger(s.count) || s.count < 1 ||
+      !isPosFinite(s.min_ms) || !isPosFinite(s.median_ms) || !isPosFinite(s.max_ms)) throw Error();
+}
+function checkImplTiming(impl, requireCompile) {
+  if (!hasKeys(impl, ["image_id", "tag", "empty_container", "workload_container",
+      "first_command", "subsequent_commands", "compilation"]) ||
+      !isImageId(impl.image_id) || typeof impl.tag !== "string" || !impl.tag) throw Error();
+  checkTimingSummary(impl.empty_container);
+  checkTimingSummary(impl.workload_container);
+  checkTimingSummary(impl.first_command);
+  checkTimingSummary(impl.subsequent_commands);
+  if (requireCompile) {
+    if (impl.compilation === null) throw Error();
+    checkTimingSummary(impl.compilation);
+  } else if (impl.compilation !== null) {
+    throw Error();
+  }
+}
+function checkBenchmarkReport(data) {
+  if (!hasKeys(data, ["version", "job_id", "revision", "source_sha256", "rust_sha256",
+      "verified_stdout_sha256", "evidence_sha256", "python", "rust", "qualification"]) ||
+      data.version !== "1" || typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !digest(data.source_sha256) || !digest(data.rust_sha256) ||
+      !digest(data.verified_stdout_sha256) || !digest(data.evidence_sha256) ||
+      typeof data.qualification !== "string" || !data.qualification) throw Error();
+  checkImplTiming(data.python, false);
+  checkImplTiming(data.rust, true);
+}
+function checkResourceSummary(s) {
+  if (!hasKeys(s, ["count", "min", "median", "max"]) ||
+      !Number.isInteger(s.count) || s.count < 1 ||
+      !isNonNegFinite(s.min) || !isNonNegFinite(s.median) || !isNonNegFinite(s.max)) throw Error();
+}
+function checkResourceImpl(impl) {
+  if (!hasKeys(impl, ["run_ids", "startup_ms", "footprint_bytes", "initial_private_bytes",
+      "peak_private_bytes", "initial_working_set_bytes", "peak_working_set_bytes",
+      "cpu_ms", "peak_process_count"]) ||
+      !Array.isArray(impl.run_ids) || impl.run_ids.length === 0 ||
+      !impl.run_ids.every(r => typeof r === "string" && HEX32.test(r))) throw Error();
+  for (const key of ["startup_ms", "footprint_bytes", "initial_private_bytes",
+      "peak_private_bytes", "initial_working_set_bytes", "peak_working_set_bytes",
+      "cpu_ms", "peak_process_count"]) {
+    checkResourceSummary(impl[key]);
+  }
+}
+function checkResourceReport(data) {
+  if (!hasKeys(data, ["version", "job_id", "revision", "evidence_sha256", "source_sha256",
+      "rust_sha256", "verified_stdout_sha256", "workload_sha256", "environment_sha256",
+      "toolchain_id", "hardware", "os", "power_mode", "workload", "sampler_version",
+      "modes", "qualification"]) ||
+      data.version !== "1" || typeof data.job_id !== "string" || !JOB_ID.test(data.job_id) ||
+      !Number.isInteger(data.revision) || data.revision < 1 || data.revision > 512 ||
+      !digest(data.evidence_sha256) || !digest(data.source_sha256) ||
+      !digest(data.rust_sha256) || !digest(data.verified_stdout_sha256) ||
+      !digest(data.workload_sha256) || !digest(data.environment_sha256) ||
+      !Array.isArray(data.modes) || data.modes.length === 0 ||
+      typeof data.toolchain_id !== "string" || !data.toolchain_id ||
+      typeof data.qualification !== "string" || !data.qualification) throw Error();
+  for (const m of data.modes) {
+    if (!hasKeys(m, ["mode", "original", "candidate"]) ||
+        (m.mode !== "warm" && m.mode !== "cold")) throw Error();
+    checkResourceImpl(m.original);
+    checkResourceImpl(m.candidate);
+  }
+}
 function formatTimestamp(ms) {
   return ms === 0 ? "not recorded" : new Date(ms).toISOString();
 }
@@ -305,6 +444,165 @@ select.onchange = async () => {
       return show(ordered[0].job_id + " / " + ordered.length + " events", lines);
     }
     if (!data || typeof data !== "object") throw Error();
+    if (Object.hasOwn(data, "expected_stdout_sha256") && Object.hasOwn(data, "behavior")) {
+      checkReviewPlan(data);
+      const b = data.behavior;
+      const pv = data.prior_verification;
+      const priorLines = pv
+        ? [
+            "  Status  " + pv.status + " (" + pv.images.join(" and ") + ")",
+            "  Output SHA-256  " + pv.stdout_sha256,
+            "  Python container (ms)  " + pv.python_container_ms,
+            "  Rust build and run container (ms)  " + pv.rust_build_and_run_container_ms
+          ]
+        : ["  unknown (no prior committed verification)"];
+      const lines = [
+        "read-only review data; not approval; authority: none",
+        "",
+        "Job ID  " + data.job_id,
+        "Journal revision  " + data.revision,
+        "State (committed)  " + data.state,
+        "Expected stdout SHA-256  " + data.expected_stdout_sha256,
+        "",
+        "Behavior contract (draft)",
+        "  Expected stdout  " + JSON.stringify(b.stdout),
+        "  Expected stderr  " + JSON.stringify(b.stderr),
+        "  Exit code  " + b.exit_code,
+        "  Evidence lines",
+        ...b.evidence.map(row => "    line " + row.line + "  " + JSON.stringify(row.stdout)),
+        "",
+        "Prior committed verification (separate)",
+        ...priorLines,
+        "",
+        "Qualification",
+        data.qualification
+      ];
+      show(data.job_id + " / review plan / " + data.state + " (rev " + data.revision + ")", lines);
+      renderTable(["Kind", "SHA-256", "Bytes"],
+        data.artifacts.map(a => [a.kind, a.sha256, a.bytes]),
+        data.source.sha256);
+      return;
+    }
+    if (Object.hasOwn(data, "requested_max_attempts") && Object.hasOwn(data, "blockers")) {
+      checkAttemptPlan(data);
+      const lines = [
+        "inspection projection; not an enforced retry policy; authority: none",
+        "",
+        "Job ID  " + data.job_id,
+        "Revision  " + data.revision,
+        "Source SHA-256  " + data.source_sha256,
+        "Action  " + data.action,
+        "Requested budget (caller-chosen)  " + data.requested_max_attempts,
+        "Started  " + data.started,
+        "Succeeded  " + data.succeeded,
+        "Failed  " + data.failed,
+        "Unfinished  " + data.unfinished,
+        "Remaining  " + data.remaining,
+        "Exhausted  " + data.exhausted,
+        "State allows action  " + data.state_allows_action,
+        "",
+        "Observed blockers",
+        ...(data.blockers.length ? data.blockers.map(b => "  BLOCKER  " + b) : ["  none"]),
+        "",
+        "Qualification",
+        data.qualification
+      ];
+      return show(data.job_id + " / attempt plan / " + data.action + " (rev " + data.revision + ")", lines);
+    }
+    if (Object.hasOwn(data, "lock_observed") && Object.hasOwn(data, "recommendation")) {
+      checkRecoveryPlan(data);
+      const failureLines = data.recorded_failure
+        ? ["  Action  " + data.recorded_failure.action, "  Message  " + data.recorded_failure.message]
+        : ["  unknown"];
+      const lines = [
+        "read-only recovery observation; authority: none",
+        "",
+        "Job ID  " + data.job_id,
+        "Revision  " + data.revision,
+        "State (committed)  " + data.state,
+        "Unfinished action  " + nullUnknown(data.unfinished_action),
+        "Lock observed  " + data.lock_observed,
+        "Uncommitted outputs  " + (data.uncommitted_outputs.length ? data.uncommitted_outputs.join(", ") : "none"),
+        "Recommendation  " + data.recommendation,
+        "Recorded failure",
+        ...failureLines
+      ];
+      return show(data.job_id + " / recovery plan / " + data.recommendation, lines);
+    }
+    if (Object.hasOwn(data, "evidence_sha256") && Object.hasOwn(data, "python") && Object.hasOwn(data, "rust")) {
+      checkBenchmarkReport(data);
+      const fmtSum = (label, s) => s
+        ? "  " + label + " (n=" + s.count + ")  min=" + s.min_ms + " ms  median=" + s.median_ms + " ms  max=" + s.max_ms + " ms"
+        : "  " + label + "  unknown";
+      const fmtImpl = (name, impl) => [
+        name + " (" + impl.tag + ", " + impl.image_id + ")",
+        fmtSum("Empty container", impl.empty_container),
+        fmtSum("Full workload container", impl.workload_container),
+        fmtSum("First command", impl.first_command),
+        fmtSum("Subsequent commands", impl.subsequent_commands),
+        fmtSum("Rust compilation", impl.compilation)
+      ];
+      const lines = [
+        "timing record; says nothing about memory use or which is faster",
+        "",
+        "Job ID  " + data.job_id,
+        "Revision  " + data.revision,
+        "Source SHA-256  " + data.source_sha256,
+        "Rust SHA-256  " + data.rust_sha256,
+        "Verified stdout SHA-256  " + data.verified_stdout_sha256,
+        "Evidence SHA-256  " + data.evidence_sha256,
+        "",
+        ...fmtImpl("Python measurements", data.python),
+        "",
+        ...fmtImpl("Rust measurements", data.rust),
+        "",
+        "Qualification",
+        data.qualification
+      ];
+      return show(data.job_id + " / benchmark report (rev " + data.revision + ")", lines);
+    }
+    if (Object.hasOwn(data, "evidence_sha256") && Object.hasOwn(data, "modes")) {
+      checkResourceReport(data);
+      const fmtRes = (label, s, unit) =>
+        "    " + label + " (n=" + s.count + ")  min=" + s.min + " " + unit +
+        "  median=" + s.median + " " + unit + "  max=" + s.max + " " + unit;
+      const fmtResImpl = (name, impl) => [
+        "  " + name + "  run_ids=" + impl.run_ids.join(", "),
+        fmtRes("Initial private", impl.initial_private_bytes, "bytes"),
+        fmtRes("Peak private", impl.peak_private_bytes, "bytes"),
+        fmtRes("Initial working set", impl.initial_working_set_bytes, "bytes"),
+        fmtRes("Peak working set", impl.peak_working_set_bytes, "bytes"),
+        fmtRes("Peak process count", impl.peak_process_count, "processes"),
+        fmtRes("Cumulative CPU", impl.cpu_ms, "ms"),
+        fmtRes("Startup", impl.startup_ms, "ms"),
+        fmtRes("Executable footprint", impl.footprint_bytes, "bytes")
+      ];
+      const modeLines = data.modes.flatMap(m => [
+        "",
+        "Mode: " + m.mode + " paired trials",
+        ...fmtResImpl("Original", m.original),
+        ...fmtResImpl("Candidate", m.candidate)
+      ]);
+      const lines = [
+        "supplied samples; whole-process-tree label and warm/cold claim are not attested; no performance or RAM claim",
+        "",
+        "Job ID  " + data.job_id,
+        "Revision  " + data.revision,
+        "Evidence SHA-256  " + data.evidence_sha256,
+        "Source SHA-256  " + data.source_sha256,
+        "Rust SHA-256  " + data.rust_sha256,
+        "Verified stdout SHA-256  " + data.verified_stdout_sha256,
+        "Workload SHA-256  " + data.workload_sha256,
+        "Environment SHA-256  " + data.environment_sha256,
+        "Toolchain ID  " + data.toolchain_id,
+        "Context  " + data.hardware + " / " + data.os + " / power=" + data.power_mode + " / sampler=" + data.sampler_version,
+        ...modeLines,
+        "",
+        "Qualification",
+        data.qualification
+      ];
+      return show(data.job_id + " / resource report (rev " + data.revision + ")", lines);
+    }
     if (data.kind === "inventory_v2_inspection") {
       checkInventoryV2Inspection(data);
       const inv = data.inventory;

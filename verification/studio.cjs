@@ -232,6 +232,87 @@ async function test() {
   await load(rawInvV2);
   assertInvalid();
 
-  console.log("Studio job, inventory, invalid input, contract, verification, IR, project, events, worker-outcome, job-manifest (32) and provisional inventory-v2 checks passed");
+  // Task 1: review-plan view checks (hand-typed expectations).
+  const reviewValid = JSON.parse(fs.readFileSync("verification/fixtures/studio/review-plan-valid.json", "utf8"));
+  await load(reviewValid);
+  assert.equal(elements["[role=status]"].textContent, "demo / review plan / drafted (rev 5)");
+  const reviewLines = elements.pre.textContent.split("\n");
+  assert.ok(reviewLines.includes("read-only review data; not approval; authority: none"));
+  assert.ok(reviewLines.includes("Job ID  demo"));
+  assert.ok(reviewLines.includes("Journal revision  5"));
+  assert.ok(reviewLines.includes("State (committed)  drafted"));
+  assert.ok(reviewLines.includes('  Expected stdout  "Hello, SoulForge!\\n"'));
+  assert.ok(reviewLines.includes('  Expected stderr  ""'));
+  assert.ok(reviewLines.includes("  Exit code  0"));
+  assert.ok(reviewLines.includes("Prior committed verification (separate)"));
+  assert.ok(reviewLines.includes("  unknown (no prior committed verification)"));
+  assert.deepEqual(elements["thead tr"].children.map(c => c.textContent), ["Kind", "SHA-256", "Bytes"]);
+  assert.equal(elements.tbody.rows.length, 4);
+  await load(JSON.parse(fs.readFileSync("verification/fixtures/studio/review-plan-malformed.json", "utf8")));
+  assertInvalid();
+
+  // Task 2: attempt-plan view checks (hand-typed expectations).
+  const attemptValid = JSON.parse(fs.readFileSync("verification/fixtures/studio/attempt-plan-valid.json", "utf8"));
+  await load(attemptValid);
+  assert.equal(elements["[role=status]"].textContent, "demo / attempt plan / analyze (rev 5)");
+  const attemptLines = elements.pre.textContent.split("\n");
+  assert.ok(attemptLines.includes("inspection projection; not an enforced retry policy; authority: none"));
+  assert.ok(attemptLines.includes("Action  analyze"));
+  assert.ok(attemptLines.includes("Requested budget (caller-chosen)  2"));
+  assert.ok(attemptLines.includes("Started  2"));
+  assert.ok(attemptLines.includes("Succeeded  0"));
+  assert.ok(attemptLines.includes("Failed  2"));
+  assert.ok(attemptLines.includes("Exhausted  true"));
+  assert.ok(attemptLines.includes("State allows action  true"));
+  assert.ok(attemptLines.includes("  BLOCKER  requested_budget_exhausted"));
+  assert.ok(attemptLines.includes("  BLOCKER  worker_protocol_and_human_review_required"));
+  await load(JSON.parse(fs.readFileSync("verification/fixtures/studio/attempt-plan-malformed.json", "utf8")));
+  assertInvalid();
+
+  // Task 3: benchmark-report view checks (hand-typed expectations).
+  const benchValid = JSON.parse(fs.readFileSync("verification/fixtures/studio/benchmark-report-valid.json", "utf8"));
+  await load(benchValid);
+  assert.equal(elements["[role=status]"].textContent, "demo / benchmark report (rev 7)");
+  const benchLines = elements.pre.textContent.split("\n");
+  assert.ok(benchLines.includes("timing record; says nothing about memory use or which is faster"));
+  assert.ok(benchLines.includes("Evidence SHA-256  4444444444444444444444444444444444444444444444444444444444444444"));
+  assert.ok(benchLines.includes("  Empty container (n=3)  min=110 ms  median=120 ms  max=130 ms"));
+  assert.ok(benchLines.includes("  Full workload container (n=3)  min=300 ms  median=310 ms  max=320 ms"));
+  assert.ok(benchLines.includes("  Rust compilation (n=3)  min=170 ms  median=180 ms  max=190 ms"));
+  assert.ok(benchLines.includes("  Rust compilation  unknown"));
+  await load(JSON.parse(fs.readFileSync("verification/fixtures/studio/benchmark-report-malformed.json", "utf8")));
+  assertInvalid();
+
+  // Task 4: resource-report view checks (hand-typed expectations).
+  const resValid = JSON.parse(fs.readFileSync("verification/fixtures/studio/resource-report-valid.json", "utf8"));
+  await load(resValid);
+  assert.equal(elements["[role=status]"].textContent, "demo / resource report (rev 7)");
+  const resLines = elements.pre.textContent.split("\n");
+  assert.ok(resLines.includes("supplied samples; whole-process-tree label and warm/cold claim are not attested; no performance or RAM claim"));
+  assert.ok(resLines.includes("Toolchain ID  rustc-1.100.1-python-3.13.14"));
+  assert.ok(resLines.includes("Mode: warm paired trials"));
+  assert.ok(resLines.includes("Mode: cold paired trials"));
+  assert.ok(resLines.includes("    Peak private (n=3)  min=9000000 bytes  median=9100000 bytes  max=9200000 bytes"));
+  assert.ok(resLines.includes("    Peak process count (n=3)  min=1 processes  median=1 processes  max=1 processes"));
+  assert.ok(resLines.includes("    Cumulative CPU (n=3)  min=15 ms  median=16 ms  max=18 ms"));
+  assert.ok(resLines.includes("    Startup (n=3)  min=20 ms  median=22 ms  max=25 ms"));
+  assert.ok(resLines.includes("    Executable footprint (n=3)  min=50000000 bytes  median=50000000 bytes  max=50000000 bytes"));
+  await load(JSON.parse(fs.readFileSync("verification/fixtures/studio/resource-report-malformed.json", "utf8")));
+  assertInvalid();
+
+  // Task 5: recovery-plan view checks (hand-typed expectations).
+  const recValid = JSON.parse(fs.readFileSync("verification/fixtures/studio/recovery-plan-valid.json", "utf8"));
+  await load(recValid);
+  assert.equal(elements["[role=status]"].textContent, "demo / recovery plan / review_lock");
+  const recLines = elements.pre.textContent.split("\n");
+  assert.ok(recLines.includes("read-only recovery observation; authority: none"));
+  assert.ok(recLines.includes("Lock observed  true"));
+  assert.ok(recLines.includes("Uncommitted outputs  analysis_directory"));
+  assert.ok(recLines.includes("Recommendation  review_lock"));
+  assert.ok(recLines.includes("  unknown"));
+  await load(JSON.parse(fs.readFileSync("verification/fixtures/studio/recovery-plan-malformed.json", "utf8")));
+  assertInvalid();
+
+  console.log("Studio job, inventory, invalid input, contract, verification, IR, project, events, worker-outcome, job-manifest (32), provisional inventory-v2, review-plan, attempt-plan, benchmark-report, resource-report and recovery-plan checks passed");
 }
 test().catch(error => { console.error(error); process.exitCode = 1; });

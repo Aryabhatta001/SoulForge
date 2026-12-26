@@ -1,0 +1,21 @@
+{
+  "version": "1",
+  "job_id": "demo",
+  "revision": 5,
+  "source_sha256": "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5",
+  "action": "analyze",
+  "requested_max_attempts": 2,
+  "started": 2,
+  "succeeded": 0,
+  "failed": 2,
+  "unfinished": false,
+  "remaining": 0,
+  "exhausted": true,
+  "state_allows_action": true,
+  "blockers": [
+    "requested_budget_exhausted",
+    "worker_protocol_and_human_review_required"
+  ],
+  "authority": "none",
+  "qualification": "synthetic — Read-only attempt-plan sample; not an enforced retry policy."
+}
