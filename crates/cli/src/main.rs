@@ -177,7 +177,12 @@ enum Action {
         workspace: PathBuf,
     },
     /// Inspect a logical module graph and compare exact caller-supplied dependency locks
-    GraphPlan { graph: PathBuf },
+    GraphPlan {
+        graph: PathBuf,
+        /// Explicit separate read-only envelope with declared import edges
+        #[arg(long)]
+        include_edges: bool,
+    },
     /// Compare bounded supplied typed observations without invoking either program
     CompareObservations { evidence: PathBuf },
     /// List documented native adapter capability limits
@@ -490,14 +495,10 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             })
             .map_err(|error| error.to_string()),
-        Action::Status { job, json } => inspect(&job, |store| {
+        Action::Status { job, json: true } => status_json(&job),
+        Action::Status { job, json: false } => inspect(&job, |store| {
             let project = store.project().map_err(|error| error.to_string())?;
-            if json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&project).map_err(|error| error.to_string())?
-                );
-            } else if view::is_person() {
+            if view::is_person() {
                 view::status(&job, &project);
             } else {
                 println!(
@@ -547,7 +548,11 @@ fn main() -> ExitCode {
         Action::FixturePlan {id,workspace} => soulforge_core::store::fixture_plan(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
         Action::VerifyFixture {id,workspace,approve,plan_sha256} => soulforge_core::store::verify_fixture(&workspace,&id,approve,&plan_sha256).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
         Action::FixtureStatus {id,workspace} => soulforge_core::store::fixture_status(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
-        Action::GraphPlan {graph} => soulforge_core::contracts::graph_plan(&graph)
+        Action::GraphPlan {graph, include_edges: true} => soulforge_core::contracts::graph_edges_inspection(&graph)
+            .map_err(|e| e.to_string())
+            .and_then(|report| serde_json::to_string_pretty(&report).map_err(|e| e.to_string()))
+            .map(|json| {println!("{json}"); ExitCode::SUCCESS}),
+        Action::GraphPlan {graph, include_edges: false} => soulforge_core::contracts::graph_plan(&graph)
             .map_err(|e| e.to_string())
             .and_then(|plan| serde_json::to_string_pretty(&plan).map_err(|e| e.to_string()))
             .map(|json| {println!("{json}"); ExitCode::SUCCESS}),
@@ -793,6 +798,62 @@ fn usage(error: &clap::Error) -> ExitCode {
         }
     }
     ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(2))
+}
+
+/// Success preserves the original Project JSON. Failure is a separate, redacted
+/// envelope, never a partial Project, and still exits nonzero.
+fn status_json(job: &Job) -> Result<ExitCode, String> {
+    use soulforge_core::store::IntegrityViolation;
+    use std::io::ErrorKind;
+    let result = JobStore::open(&job.workspace, &job.id).and_then(|store| store.project());
+    match result {
+        Ok(project) => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(error) => {
+            let (code, message) = match error
+                .get_ref()
+                .and_then(|e| e.downcast_ref::<IntegrityViolation>())
+            {
+                Some(IntegrityViolation::SourceChanged) => (
+                    "source_changed",
+                    "Imported source changed; use a fresh job ID.",
+                ),
+                Some(IntegrityViolation::ArtifactChanged(_)) => (
+                    "artifact_changed",
+                    "A committed artifact changed; inspect the job before continuing.",
+                ),
+                None => match error.kind() {
+                    ErrorKind::NotFound => (
+                        "required_input_missing",
+                        "A required workspace or job input is missing.",
+                    ),
+                    ErrorKind::PermissionDenied => (
+                        "permission_denied",
+                        "A required workspace or job input cannot be read.",
+                    ),
+                    ErrorKind::InvalidData | ErrorKind::InvalidInput => (
+                        "invalid_job_data",
+                        "Job metadata or integrity validation failed.",
+                    ),
+                    _ => ("inspection_failed", "Job status could not be inspected."),
+                },
+            };
+            println!(
+                "{}",
+                serde_json::json!({
+                    "version": "1", "kind": "status_diagnostic", "valid": false,
+                    "diagnostics": [{"code": code, "message": message}]
+                })
+            );
+            // Preserve stderr and failure exit code for existing callers.
+            Err(error.to_string())
+        }
+    }
 }
 
 fn inspect(

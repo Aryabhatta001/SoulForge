@@ -36,3 +36,9 @@ Shared acceptance of inventory/AppSpec/worker outcome contracts, general process
 
 The dated `handoffs/` source snapshot preserves the earlier team records.
 Use this file and the root CODEOWNERS for current assignments.
+
+## Local core follow-up (26 December 2026)
+
+Akshay local review candidate merges main `a0a4561` and preserves the existing CLI redesign. The typed status diagnostic is a core producer change; Rehan retains consumer display and independent verification ownership. Resource-evidence v2 is a proposal for joint review, not a shared contract approval. No assignments or release decisions have changed.
+
+The [Akshay fixture reconciliation](docs/akshay-fixture-reconciliation-2026-12-26.md) verifies 18/18 exact previously owner-confirmed file hashes. This does not cover Rudraraj, third-party assets or formal release acceptance.

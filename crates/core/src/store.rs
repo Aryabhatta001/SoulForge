@@ -120,6 +120,24 @@ fn timestamp_ms() -> io::Result<u64> {
     .map_err(invalid)
 }
 
+/// Typed integrity failures for consumers; never infer a valid project from these.
+#[derive(Debug)]
+pub enum IntegrityViolation {
+    SourceChanged,
+    ArtifactChanged(ArtifactKind),
+}
+
+impl std::fmt::Display for IntegrityViolation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SourceChanged => f.write_str("imported source changed; use a fresh job ID"),
+            Self::ArtifactChanged(kind) => write!(f, "recorded artifact changed: {}", kind.path()),
+        }
+    }
+}
+
+impl std::error::Error for IntegrityViolation {}
+
 #[derive(Clone, Debug)]
 pub struct JobStore {
     project: PathBuf,
@@ -296,15 +314,18 @@ impl JobStore {
         let source =
             SourceSnapshot::from_bytes(&read_file(&self.project.join("source.py"), 1024 * 1024)?)?;
         if source != project.source {
-            return Err(invalid("imported source changed; use a fresh job ID"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                IntegrityViolation::SourceChanged,
+            ));
         }
         for artifact in &project.artifacts {
             let bytes = self.artifact_bytes(artifact.kind)?;
             if snapshot(artifact.kind, &bytes) != *artifact {
-                return Err(invalid(format!(
-                    "recorded artifact changed: {}",
-                    artifact.kind.path()
-                )));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    IntegrityViolation::ArtifactChanged(artifact.kind),
+                ));
             }
             if artifact.kind == ArtifactKind::Cargo {
                 self.check_native_history(project, &bytes)?;

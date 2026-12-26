@@ -117,6 +117,8 @@ Only Analyze and Draft support the explicit [reviewed static retry](docs/static-
 
 The fixed cap is three lifetime starts per job/action, including the initial start. Retry is only for eligible pre-child setup/spawn failures, not worker exits, unknown outcomes, changed source, stale review, leftover output or unresolved action/lock. [Bounded capture](docs/worker-capture-2026-12-23.md) retains at most 64 KiB per stdout/stderr stream, drains concurrently and rejects overflow. The [static deadline](docs/static-deadline-2026-12-23.md) is 60 seconds after successful spawn, with up to two seconds of direct-child reaping polls after a timeout. Timeout/ambiguous wait preserves the unfinished journal and blocks further starts; no whole-process-tree termination, general cancellation/resume or Verify/Export deadline is claimed.
 
+For `status JOB --json`, successful output remains the committed project format; failed inspection returns a separate redacted [status diagnostic](docs/status-diagnostic.md) with exit 1. The proposed [resource evidence v2](docs/resource-evidence-v2-proposal.md) is for review only; v1 remains unchanged.
+
 ## Verify and export
 
 With a trusted Docker engine running Linux containers, download the required

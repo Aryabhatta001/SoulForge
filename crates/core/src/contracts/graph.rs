@@ -112,7 +112,38 @@ pub struct GraphPlan {
     authority: &'static str,
     qualification: &'static str,
 }
+#[derive(Serialize)]
+struct ImportEdge {
+    importer: String,
+    imported: String,
+}
+
+/// Separate opt-in envelope; the default v1 plan remains unchanged.
+#[derive(Serialize)]
+pub struct GraphEdgesInspection {
+    version: &'static str,
+    kind: &'static str,
+    authority: &'static str,
+    plan: GraphPlan,
+    import_edges: Vec<ImportEdge>,
+}
+
 pub fn graph_plan(path: &Path) -> Result<GraphPlan, ContractError> {
+    graph_plan_inner(path).map(|(plan, _)| plan)
+}
+
+pub fn graph_edges_inspection(path: &Path) -> Result<GraphEdgesInspection, ContractError> {
+    let (plan, import_edges) = graph_plan_inner(path)?;
+    Ok(GraphEdgesInspection {
+        version: "1",
+        kind: "graph_edges_inspection",
+        authority: "none",
+        plan,
+        import_edges,
+    })
+}
+
+fn graph_plan_inner(path: &Path) -> Result<(GraphPlan, Vec<ImportEdge>), ContractError> {
     let bytes = read_regular_file(path, MAX_BYTES)?;
     if bytes.len() > MAX_BYTES {
         return Err(ContractError::Invalid("graph exceeds 64 KiB"));
@@ -155,6 +186,16 @@ pub fn graph_plan(path: &Path) -> Result<GraphPlan, ContractError> {
         }
         remaining.insert(m.id.clone(), set);
     }
+    // BTreeMap and BTreeSet make output deterministic even for cyclic graphs.
+    let import_edges = remaining
+        .iter()
+        .flat_map(|(importer, targets)| {
+            targets.iter().map(move |imported| ImportEdge {
+                importer: importer.clone(),
+                imported: imported.clone(),
+            })
+        })
+        .collect();
     let mut order = Vec::new();
     while !remaining.is_empty() {
         let Some(next) = remaining
@@ -226,19 +267,22 @@ pub fn graph_plan(path: &Path) -> Result<GraphPlan, ContractError> {
             source_sha256: m.source_sha256.clone(),
         })
         .collect();
-    Ok(GraphPlan {
-        version: "1",
-        graph_sha256: sha256(&bytes),
-        entry_module: g.entry_module,
-        module_evidence,
-        dependency_order,
-        matched_allowlist,
-        unmatched_dependencies,
-        unresolved_imports: g.unresolved_imports,
-        blockers,
-        authority: "none",
-        qualification: "Deterministic logical graph and exact caller-supplied dependency matches only. No source bundle read, package lookup, resolution, installation, approval, substitution, assembly or execution. Cycles and unsupported imports remain limitations.",
-    })
+    Ok((
+        GraphPlan {
+            version: "1",
+            graph_sha256: sha256(&bytes),
+            entry_module: g.entry_module,
+            module_evidence,
+            dependency_order,
+            matched_allowlist,
+            unmatched_dependencies,
+            unresolved_imports: g.unresolved_imports,
+            blockers,
+            authority: "none",
+            qualification: "Deterministic logical graph and exact caller-supplied dependency matches only. No source bundle read, package lookup, resolution, installation, approval, substitution, assembly or execution. Cycles and unsupported imports remain limitations.",
+        },
+        import_edges,
+    ))
 }
 
 #[derive(Serialize)]

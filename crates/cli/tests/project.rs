@@ -68,6 +68,48 @@ fn native_inspection_rejects_modified_input_and_invalid_ids() {
     assert!(cli(folder.path(), &["events", "demo"]).status.success());
 }
 
+#[test]
+fn status_json_failure_is_a_redacted_non_project_diagnostic() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    fs::write(root.join("input.py"), b"print('hello')\n").unwrap();
+    assert!(cli(root, &["init"]).status.success());
+    assert!(cli(root, &["import", "demo", "input.py"]).status.success());
+    let project = root.join("workspace/projects/job-demo");
+    let source = project.join("source.py");
+    let manifest = project.join("job.json");
+    let original = fs::read(&source).unwrap();
+    let original_manifest = fs::read(&manifest).unwrap();
+    let assert_diagnostic = |id: &str, code: &str| {
+        let output = cli(root, &["status", id, "--json"]);
+        assert_eq!(output.status.code(), Some(1));
+        let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(value["version"], "1");
+        assert_eq!(value["kind"], "status_diagnostic");
+        assert_eq!(value["valid"], false);
+        assert_eq!(value["diagnostics"][0]["code"], code);
+        assert_eq!(value["diagnostics"].as_array().unwrap().len(), 1);
+        assert!(value.get("state").is_none());
+        assert!(value.get("revision").is_none());
+        assert!(!String::from_utf8_lossy(&output.stdout).contains("secret-marker"));
+    };
+    assert_diagnostic("missing", "required_input_missing");
+    assert_diagnostic("../secret-marker", "invalid_job_data");
+    fs::write(&source, b"# secret-marker\n").unwrap();
+    assert_diagnostic("demo", "source_changed");
+    assert_eq!(fs::read(&source).unwrap(), b"# secret-marker\n");
+    fs::write(&source, original).unwrap();
+    fs::write(&manifest, b"secret-marker").unwrap();
+    assert_diagnostic("demo", "invalid_job_data");
+    fs::write(&manifest, original_manifest).unwrap();
+    let output = cli(root, &["status", "demo", "--json"]);
+    assert!(output.status.success());
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["state"], "imported");
+    assert_eq!(value["revision"], 1);
+    assert!(value.get("diagnostics").is_none());
+}
+
 fn recovery_plan(root: &Path) -> Value {
     let result = cli(root, &["recovery-plan", "demo"]);
     assert!(result.status.success(), "{result:?}");

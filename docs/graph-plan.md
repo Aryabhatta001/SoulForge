@@ -26,3 +26,14 @@ stable release. No process, driver, firmware, network, application or
 dependency activity occurs.
 
 The separate bundle-graph command now binds logical graph identities to copied bounded source bytes via the bundle receipt. This does not attest import semantics or third-party provenance. The exact two-module greeting can be assembled into unverified native source; no general Python multi-file runtime is claimed.
+
+### Optional declared import-edge inspection (core producer)
+
+`graph-plan GRAPH --include-edges` returns an opt-in `graph_edges_inspection`
+envelope (`version: "1"`, `authority: "none"`, original `plan`, and sorted
+`import_edges` rows containing `importer` and `imported`). Both DAG and cyclic
+graphs retain their validated declared edges. The same strict input validation
+applies; unknown or duplicate edges reject the whole graph. Default v1 output
+and bundle graph behavior remain unchanged. This is only a logical graph, not
+import resolution, source reading or execution proof. Rehan's Studio consumer
+for the new envelope is separate pending integration.

@@ -157,7 +157,7 @@ are recorded in [MAINTAINERS.md](MAINTAINERS.md). Milestone gates remain in the
 - [x] Rehan: independent reproduction of the PDF-pinned commit `0b722aa` on Linux from a clean `git archive` tree: fmt, Clippy, Rust 97 passed / 4 ignored, ignored 4/4, Python 3.13.17 21/21, `test_worker`/`test_pipeline`/`test_cli` with and without live Docker, Studio (`verification/evidence/14-reproduction-0b722aa.md`). Windows not reproduced.
 - [x] Rehan: matched process-tree sampler `verification/resource_sampler.py`, which includes helpers, alternates order, runs warm/cold and refuses behavior mismatches, with 8 tests in `verification/test_resource_sampler.py`. Raw greeting samples are preserved (`verification/evidence/15-rehan-matched-resource-samples.md`). The native v1 evidence could not be produced: the candidate exits within about 1 ms, below v1's whole-millisecond sample rule. No performance claim.
 - [ ] Akshay: decide the resource evidence v1 resolution for sub-2 ms runs (microsecond fields or a post-exit final sample), or agree a longer licensed benchmark workload (see evidence 15).
-- [ ] Akshay: consider a typed JSON diagnostic on stdout when `status --json` fails closed (for example `source changed`), so Studio can show the reason instead of the generic invalid-file message (see evidence 13).
+- [x] Akshay (local review candidate): implement a typed JSON diagnostic on stdout when `status --json` fails closed (for example `source changed`), so Studio can show the reason instead of the generic invalid-file message (see evidence 13).
 - [ ] Rehan: run `verification/studio_live.cjs` on Windows (`py -3.13`) before adding it to the Windows CI job.
 - [x] Rehan: v0.1.3 Studio experience-ledger view (read-only `list-lessons` / `record-lesson` report) showing provenance, statuses and the reuse source `none`. Live checks cover approval to retain, revoke (approval plus digest), replay, rejection of free-text fields, cross-project isolation (including a relabelled copy) and stale after export; 38 live checks pass with Docker (`verification/evidence/16-rehan-experience-ledger-view.md`; pending review).
 - [x] Rehan: v0.2 Studio module-graph view (`graph-plan` / `bundle-graph`: order or cycle, dependency blockers, unknowns, module table) and adapter-registry view. The independent oracle agrees with the analyzer's graph on all 5 multi-file fixtures. The bundle greeting matches between the original (sandboxed, 3 of 3 runs) and native Rust; original behavior is recorded for all 5 fixtures. 33 live checks pass, 43 with Docker (`verification/evidence/17-rehan-multifile-review.md`; pending review).
@@ -216,3 +216,15 @@ Existing teammate ownership and release gates remain unchanged.
 - [ ] Shared: general supported fixtures, verified v1 Verify/Export, independent release evidence and team acceptance remain open.
 
 Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md), [roadmap](docs/roadmap.md), [contributing checks](CONTRIBUTING.md), [security boundaries](SECURITY.md). No V1.0 release.
+
+## Local core follow-up — 26 December 2026
+
+- [x] Merge latest team main `a0a4561` into the local Akshay branch while preserving the existing CLI redesign.
+- [x] Implement [status diagnostic v1](docs/status-diagnostic.md) with focused CLI regressions; Rehan consumer display and independent review remain open.
+- [x] Draft [resource evidence v2](docs/resource-evidence-v2-proposal.md) resolution for short runs. Contract agreement, producer/consumer implementation and real matched evidence remain open.
+- [ ] Confirm shared inventory-v2 wrapper with Rudraraj and Rehan (keep raw v1/v2 distinct; use explicit kind, job ID, revision and nested source hash in inspection wrapper).
+- [ ] Obtain exact fixture provenance, complete owned process-tree cancellation/resume and general Verify/Export; formal v0.1 and V1.0 remain HOLD.
+- [x] Add opt-in declared import-edge report without changing default v1 graph or bundle output; Studio consumer remains Rehan-owned.
+- [x] Recheck 18/18 exact owner-confirmed fixture hashes: [Akshay reconciliation](docs/akshay-fixture-reconciliation-2026-12-26.md). Existing permission receipt remains authoritative for those exact bytes; shared provenance still open.
+
+- [x] Run [combined Windows integration checkpoint](docs/akshay-integration-checkpoint-2026-12-26.md): 101 ordinary Rust tests per profile, 28/28 Python suites, static Studio, CLI 9 passed/1 skip. Live Windows Studio harness blocked at its empty-PATH spawn assumption; Rehan review pending.

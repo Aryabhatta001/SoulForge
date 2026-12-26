@@ -6,7 +6,9 @@ mod compatibility;
 pub use compatibility::compare_observations;
 mod graph;
 pub(crate) use graph::path_label;
-pub use graph::{GraphPlan, adapter_registry, graph_plan};
+pub use graph::{
+    GraphEdgesInspection, GraphPlan, adapter_registry, graph_edges_inspection, graph_plan,
+};
 mod app_spec;
 pub use app_spec::{AppSpec, MAX_APP_SPEC_BYTES, ProposedBehavior, ProposedModule};
 mod worker_outcome;
