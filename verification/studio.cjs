@@ -148,6 +148,8 @@ async function test() {
   assert.equal(elements["[role=status]"].textContent, "fixture / worker outcome / cleanup reported; termination unverified");
   const woCancelledLines = elements.pre.textContent.split("\n");
   assert.ok(woCancelledLines.includes("authority: none"));
+  assert.ok(woCancelledLines.includes("Job state (committed)  imported (rev 2)"));
+  assert.ok(woCancelledLines.includes("Unfinished action  analyze"));
   assert.ok(woCancelledLines.includes("Reported outcome  cleanup reported; termination unverified"));
   assert.ok(woCancelledLines.includes("Request ID  3e41408bec30511eb2f09652c0d54c71"));
   assert.ok(woCancelledLines.includes("Acknowledgement  owned_children_stopped"));
@@ -158,6 +160,8 @@ async function test() {
   assert.equal(elements["[role=status]"].textContent, "Error: worker outcome identity mismatch");
   const woMismatchLines = elements.pre.textContent.split("\n");
   assert.ok(woMismatchLines.includes("authority: none"));
+  assert.ok(woMismatchLines.includes("Job state (committed)  imported (rev 2)"));
+  assert.ok(woMismatchLines.includes("Unfinished action  analyze"));
   assert.ok(woMismatchLines.includes("  ERROR  job_id mismatch (other-job != fixture)"));
   assert.ok(woMismatchLines.includes("  ERROR  action mismatch (draft != analyze)"));
 
