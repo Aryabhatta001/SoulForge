@@ -103,3 +103,10 @@ The bounded write-new record precedes publishing the new Imported event;
 missing or changed metadata does not constitute verified lineage. This
 trusted-local record is not signed, not process termination evidence, and
 not an execution gate or permission to resume.
+
+The [single-job native source package](docs/native-source-package.md) requires
+the exact committed native greeting, an explicit reviewed manifest digest and
+the existing writer lock. Native draft and package file sets reject unexpected
+entries, including build.rs, .cargo and extra modules or executable files.
+The package is unverified source only; no subprocess runs and no journal
+transition, signature, sandbox or general Verify/Export authority is implied.

@@ -1,5 +1,5 @@
 //! Native assembly for the exact shipped greeting fixture only.
-use super::{JobStore, directory, read_file, write_new};
+use super::{JobStore, directory, exact_directory_entries, read_file, write_new};
 use crate::{
     contracts::{AppSpec, MAX_APP_SPEC_BYTES},
     project::{
@@ -135,6 +135,20 @@ impl JobStore {
         if !is_native_cargo(cargo) {
             return Ok(None);
         }
+        // Future build paths must not inherit unreviewed build.rs, .cargo,
+        // modules, executables or other input files. The fixed candidate has
+        // an exact directory set, not merely matching known file digests.
+        exact_directory_entries(
+            &self.artifacts.join("draft"),
+            &[
+                "Cargo.toml",
+                "Cargo.lock",
+                "app-spec.json",
+                "contract.json",
+                "src",
+            ],
+        )?;
+        exact_directory_entries(&self.artifacts.join("draft/src"), &["main.rs"])?;
         let text = std::str::from_utf8(cargo).map_err(invalid)?;
         let revision = text
             .lines()

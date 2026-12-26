@@ -29,6 +29,8 @@ mod fixture_runner;
 pub use experience::ExperienceReport;
 pub use experiment::ExperimentReport;
 pub use fixture_runner::{fixture_plan, fixture_status, verify_fixture};
+mod native_package;
+pub use native_package::NativeSourcePackagePlan;
 mod inventory_v2;
 pub use inventory_v2::InventoryV2Inspection;
 mod recovery;
@@ -73,6 +75,29 @@ fn is_reparse(metadata: &fs::Metadata) -> bool {
     {
         metadata.file_type().is_symlink()
     }
+}
+
+/// Bounded exact-name check for fixed, native-owned file layouts. Read only;
+/// reject unexpected entries and reparse points rather than recursing.
+fn exact_directory_entries(path: &Path, names: &[&str]) -> io::Result<()> {
+    directory(path)?;
+    let mut count = 0;
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        count += 1;
+        if count > names.len()
+            || !names
+                .iter()
+                .any(|name| entry.file_name() == std::ffi::OsStr::new(name))
+            || is_reparse(&fs::symlink_metadata(entry.path())?)
+        {
+            return Err(invalid("fixed native file set differs"));
+        }
+    }
+    if count != names.len() {
+        return Err(invalid("fixed native file set differs"));
+    }
+    Ok(())
 }
 
 fn read_file(path: &Path, limit: usize) -> io::Result<Vec<u8>> {

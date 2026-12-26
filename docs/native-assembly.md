@@ -39,3 +39,11 @@ fixtures. Offline ordinary native assembly checks use the exact known shipped
 fixture only: `cargo test --offline --locked -p soulforge --test native_assembly`.
 
 Legacy Verify and Export explicitly refuse native-marked drafts before worker launch. Lock-aware Verify/Export remains deferred; no approval is inferred from assembly.
+
+## Later source-package extension (27 December 2026)
+
+The fixed native draft now rejects additional file names and reparse entries
+in draft and draft/src. The [native source package workflow](native-source-package.md)
+copies reviewed source/report bytes into a separate destination without a
+worker, compiler or application launch. Existing general Verify/Export
+restrictions remain unchanged.

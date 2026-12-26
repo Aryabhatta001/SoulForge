@@ -305,3 +305,10 @@ historical old job prefix and new import identity before publishing a new
 Imported event. The read-only inspection has no execution authority.
 Partial v0.1.1 recovery progress; process-tree cancellation, authenticated
 stop evidence, residual reconciliation and same-job resume remain open.
+
+## Native single-job source packaging
+
+The [native package workflow](native-source-package.md) produces an exact,
+approved source-only package for the committed native greeting and rejects
+unexpected build inputs. It is a narrow release-preparation deliverable,
+not general Verify/Export, installation or v1.0 acceptance.

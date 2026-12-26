@@ -60,3 +60,7 @@ No new shared cancellation or same-job resume contract is accepted.
 Akshay owns the [fresh recovery lineage](docs/fresh-recovery-lineage.md) core
 producer and read-only CLI status. Rudra and Rehan retain worker and Studio
 integration ownership; no shared acceptance or release sign-off is implied.
+
+Akshay owns the [single-job native packaging](docs/native-source-package.md)
+core and CLI. Rudra and Rehan's worker and Studio integration scope is
+unchanged. The package is not a verified release artifact.

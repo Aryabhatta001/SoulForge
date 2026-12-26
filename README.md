@@ -292,3 +292,15 @@ committing the new Imported event. Inspect it without executing either job:
 See [fresh recovery lineage](docs/fresh-recovery-lineage.md) for exact event
 identity checks, legacy compatibility, and limitations. This is not a
 cancellation, termination, authentication, or resume receipt.
+
+### Native single-job source package
+
+An explicitly reviewed native greeting draft can now be packaged without
+building or executing it:
+
+    soulforge native-source-package-plan demo
+    soulforge native-source-package demo --approve --manifest-sha256 SHA
+    soulforge native-source-package-status demo
+
+See [native source packaging](docs/native-source-package.md) for exact file
+sets, manifest hashes, and restrictions. General Verify/Export remains separate.

@@ -352,6 +352,19 @@ enum Action {
         #[arg(long)]
         spec_sha256: String,
     },
+    /// Inspect source-only packaging for the exact committed native greeting
+    NativeSourcePackagePlan(Job),
+    /// Materialize the approved exact native greeting source-only package
+    NativeSourcePackage {
+        #[command(flatten)]
+        job: Job,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        manifest_sha256: String,
+    },
+    /// Recheck source-only package bytes against the committed native job
+    NativeSourcePackageStatus(Job),
     /// Translate supported string programs into a Rust source draft
     Draft(Job),
     /// Show the Python source, the Rust draft and the expected output for reading
@@ -1026,6 +1039,21 @@ fn run_cli() -> ExitCode {
                 "{}",
                 serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?
             );
+            Ok(())
+        }),
+        Action::NativeSourcePackagePlan(job) => inspect(&job, |store| {
+            let result = store.native_source_package_plan().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::NativeSourcePackage { job, approve, manifest_sha256 } => inspect(&job, |store| {
+            let result = store.native_source_package(approve, &manifest_sha256).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::NativeSourcePackageStatus(job) => inspect(&job, |store| {
+            let result = store.native_source_package_status().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
             Ok(())
         }),
         Action::Draft(job) => worker(JobAction::Draft, job, false),

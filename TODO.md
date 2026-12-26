@@ -245,3 +245,5 @@ Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md),
 
 - [x] Akshay: persist and inspect [fresh recovery lineage](docs/fresh-recovery-lineage.md), bound to exact prior journal prefix and new import event; status remains advisory.
 - [ ] Shared: accept authentic run-stop and residual receipts before in-place cancellation/resume; local recovery lineage is not a substitute.
+
+- [x] Akshay: reject unexpected inputs in exact native drafts; implement [single-job native source-only package](docs/native-source-package.md), manifest approval and reinspection. No compilation or v1 verification/export claim.
