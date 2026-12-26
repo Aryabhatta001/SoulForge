@@ -1,0 +1,34 @@
+{
+  "bundle_id": "greeting",
+  "bundle_manifest_sha256": "406c239f9487e69fec6d112b96cf6da3c542ecc61c61ceaee069b3464bf5010d",
+  "plan": {
+    "version": "1",
+    "graph_sha256": "4ca3e2ec9f34de75772d88d375db67f484b15414efcc7d9865197cf04ac2c6ba",
+    "entry_module": "main",
+    "module_evidence": [
+      {
+        "id": "greetings",
+        "relative_path": "greetings.py",
+        "source_sha256": "aeefca174b3643a42d7b218c35787db65a94a3645161ba840a518c962f9c1d54"
+      },
+      {
+        "id": "main",
+        "relative_path": "main.py",
+        "source_sha256": "686de70cd4d82074ae45bd71952d9c14f8e9d68b28b0d391bdc9d6417c28c3b3"
+      }
+    ],
+    "dependency_order": [
+      "greetings",
+      "main"
+    ],
+    "matched_allowlist": [],
+    "unmatched_dependencies": [],
+    "unresolved_imports": [],
+    "blockers": [
+      "human_and_consumer_review_required",
+      "dependency_provenance_unverified"
+    ],
+    "authority": "none",
+    "qualification": "Copied source bundle path/hash/entry checked; logical graph and exact supplied lock matches only. Import semantics and dependency provenance are not attested; no approval or execution."
+  }
+}

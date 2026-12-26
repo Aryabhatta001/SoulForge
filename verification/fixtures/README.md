@@ -123,3 +123,21 @@ Both files were written by Rehan's working session for the Studio experience-led
 | --- | --- | --- |
 | `verification/fixtures/studio/experience-report-valid.json` | `82073d04c0efd71599c9ccaf53c3f736537fd32aa7185e064483a498476381a6` | One proposal in each status: `proposed`, `stale`, `expired`, `revoked` |
 | `verification/fixtures/studio/experience-report-malformed.json` | `40987986989774664568d85ce27e84528e264a3f353ebdc6a758a63d8dd5d96a` | Unknown status `approved`; must be rejected |
+
+### 3.5 Correction (2026-12-26)
+
+I checked all 40 path/hash pairs in this file against the files at commit `f918c28`: 39 match and 1 does not. In section 2, the `schemas/bundle-greeting-graph.json` hash was recorded with one digit missing (63 characters). The file itself is unchanged; only the record is wrong.
+
+| Path | Recorded (wrong, 63 chars) | Actual SHA-256 |
+| --- | --- | --- |
+| `schemas/bundle-greeting-graph.json` | `4ca3e2ec9f34de75772d8d375db67f484b15414efcc7d9865197cf04ac2c6ba` | `4ca3e2ec9f34de75772d88d375db67f484b15414efcc7d9865197cf04ac2c6ba` |
+
+### 3.6 Captured core outputs for the Studio graph views (added 2026-12-26)
+
+These are unmodified stdout captures from `target/debug/soulforge` at commit `f918c28`, used by `verification/studio.cjs`. They are produced from repository inputs whose origin is already listed above (`schemas/module-graph.json`, which is synthetic, and the bundle-greeting fixture), so they inherit those inputs' licence status: `not confirmed`.
+
+| Path | SHA-256 | Command |
+| --- | --- | --- |
+| `verification/fixtures/studio/graph-plan-captured.json` | `3229c09e14f8b505cd35c112ee37d14ea124e92505a29797c97877b40e7f30c9` | `soulforge graph-plan schemas/module-graph.json` |
+| `verification/fixtures/studio/bundle-graph-captured.json` | `c998bd0770d9b10c32ceda66056d02c4c2b0e48661417ac97bd272ffa3d19011` | `soulforge bundle-graph greeting schemas/bundle-greeting-graph.json` after `bundle-import` |
+| `verification/fixtures/studio/adapter-registry-captured.json` | `489a54f034ef6afb5233a245dfff78e46a9e8efca20553905d293e769dc18992` | `soulforge adapter-registry` |

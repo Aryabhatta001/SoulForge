@@ -344,6 +344,54 @@ async function test() {
   assert.equal(elements["[role=status]"].textContent, "demo / lessons / 0 retained (rev 9)");
   assert.ok(elements.pre.textContent.split("\n").includes("No retained lesson proposals."));
 
-  console.log("Studio job, inventory, invalid input, contract, verification, IR, project, events, worker-outcome, job-manifest (32), provisional inventory-v2, review-plan, attempt-plan, benchmark-report, resource-report, recovery-plan and experience-ledger checks passed");
+  // Module graph views (captured core output; hand-typed expectations).
+  const gp = JSON.parse(fs.readFileSync("verification/fixtures/studio/graph-plan-captured.json", "utf8"));
+  await load(gp);
+  assert.equal(elements["[role=status]"].textContent, "module graph / 2 modules / 4 blockers");
+  let gl = elements.pre.textContent.split("\n");
+  assert.ok(gl.includes("Source bundle  not bound (graph file only; module hashes not checked against source)"));
+  assert.ok(gl.includes("Dependency order  greetings -> main"));
+  assert.ok(gl.includes("  BLOCKED  unreviewed_dep 2.0.0  license MIT  sha256 " + "4".repeat(64)));
+  assert.ok(gl.includes("  UNKNOWN  dynamic_feature"));
+  assert.ok(gl.includes("Import edges  not included in core output"));
+  assert.equal(elements.tbody.rows.length, 2);
+  assert.equal(elements.tbody.rows[1].cells[0].textContent, "main (entry)");
+  const cyclic = {...gp, dependency_order: null, matched_allowlist: [], unmatched_dependencies: [], unresolved_imports: [],
+    blockers: ["cyclic_module_graph", "source_bundle_and_dependency_provenance_unverified", "human_and_consumer_review_required"]};
+  await load(cyclic);
+  assert.ok(elements.pre.textContent.split("\n").includes("Dependency order  none (CYCLE: no dependency-first order exists)"));
+  for (const bad of [
+    {...gp, authority: "core"},
+    {...gp, dependency_order: null},
+    {...cyclic, dependency_order: ["greetings", "main"]},
+    {...gp, unmatched_dependencies: []},
+    {...gp, blockers: gp.blockers.filter(b => b !== "human_and_consumer_review_required")},
+    {...gp, entry_module: "absent"},
+    {...gp, module_evidence: [gp.module_evidence[0], gp.module_evidence[0]]},
+    {...gp, module_evidence: [{...gp.module_evidence[0], relative_path: "../escape.py"}, gp.module_evidence[1]]},
+    {...gp, extra: true}
+  ]) {
+    await load(bad);
+    assertInvalid();
+  }
+  const bg = JSON.parse(fs.readFileSync("verification/fixtures/studio/bundle-graph-captured.json", "utf8"));
+  await load(bg);
+  assert.equal(elements["[role=status]"].textContent, "greeting / bundle graph / 2 modules / 2 blockers");
+  assert.ok(elements.pre.textContent.split("\n").includes("Source bundle  greeting (paths and hashes checked against copied snapshot)"));
+  await load({...bg, plan: gp});
+  assertInvalid();
+  const ar = JSON.parse(fs.readFileSync("verification/fixtures/studio/adapter-registry-captured.json", "utf8"));
+  await load(ar);
+  assert.equal(elements["[role=status]"].textContent, "adapter registry / 2 limited / 7 unsupported");
+  const al = elements.pre.textContent.split("\n");
+  assert.ok(al.includes("declared adapter capability limits; not a support or compatibility claim; authority: none"));
+  assert.ok(al.some(l => l.startsWith("FIXTURE ASSEMBLY ONLY  python_multi_file  ")));
+  assert.ok(al.some(l => l.startsWith("UNSUPPORTED  node_js  ")));
+  await load({...ar, adapters: [{...ar.adapters[0], status: "stable"}]});
+  assertInvalid();
+  await load({...ar, authority: "core"});
+  assertInvalid();
+
+  console.log("Studio job, inventory, invalid input, contract, verification, IR, project, events, worker-outcome, job-manifest (32), provisional inventory-v2, review-plan, attempt-plan, benchmark-report, resource-report, recovery-plan, experience-ledger, module-graph and adapter-registry checks passed");
 }
 test().catch(error => { console.error(error); process.exitCode = 1; });

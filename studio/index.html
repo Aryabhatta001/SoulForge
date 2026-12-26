@@ -349,6 +349,54 @@ function checkExperienceReport(data) {
     ids.add(p.lesson_id);
   }
 }
+const GRAPH_BLOCKERS = new Set(["cyclic_module_graph", "dependency_not_exact_allowlist_match", "unresolved_imports",
+  "source_bundle_and_dependency_provenance_unverified", "dependency_provenance_unverified",
+  "human_and_consumer_review_required"]);
+const GRAPH_KEY = /^[a-z][a-z0-9_]{0,63}$/;
+const ADAPTER_STATUS = new Set(["narrow_preview", "fixture_assembly_only", "unsupported"]);
+function checkDependency(d) {
+  if (!hasKeys(d, ["name", "version", "sha256", "license"]) || typeof d.name !== "string" || !d.name ||
+      typeof d.version !== "string" || !/^\d+\.\d+\.\d+$/.test(d.version) || !digest(d.sha256) ||
+      typeof d.license !== "string" || !d.license) throw Error();
+}
+function checkGraphPlan(plan) {
+  if (!hasKeys(plan, ["version", "graph_sha256", "entry_module", "module_evidence", "dependency_order",
+      "matched_allowlist", "unmatched_dependencies", "unresolved_imports", "blockers", "authority", "qualification"]) ||
+      plan.version !== "1" || !digest(plan.graph_sha256) || !GRAPH_KEY.test(plan.entry_module) ||
+      !Array.isArray(plan.module_evidence) || plan.module_evidence.length < 1 || plan.module_evidence.length > 64 ||
+      !Array.isArray(plan.matched_allowlist) || !Array.isArray(plan.unmatched_dependencies) ||
+      !Array.isArray(plan.unresolved_imports) || !plan.unresolved_imports.every(s => GRAPH_KEY.test(s)) ||
+      !Array.isArray(plan.blockers) || !plan.blockers.every(b => GRAPH_BLOCKERS.has(b)) ||
+      !plan.blockers.includes("human_and_consumer_review_required") ||
+      plan.authority !== "none" || typeof plan.qualification !== "string" || !plan.qualification) throw Error();
+  const ids = new Set();
+  for (const m of plan.module_evidence) {
+    if (!hasKeys(m, ["id", "relative_path", "source_sha256"]) || !GRAPH_KEY.test(m.id) || ids.has(m.id) ||
+        typeof m.relative_path !== "string" || !m.relative_path || m.relative_path.startsWith("/") ||
+        m.relative_path.split("/").includes("..") || !digest(m.source_sha256)) throw Error();
+    ids.add(m.id);
+  }
+  if (!ids.has(plan.entry_module)) throw Error();
+  if (plan.dependency_order === null) {
+    if (!plan.blockers.includes("cyclic_module_graph")) throw Error();
+  } else if (!Array.isArray(plan.dependency_order) || plan.dependency_order.length !== ids.size ||
+      new Set(plan.dependency_order).size !== ids.size || !plan.dependency_order.every(id => ids.has(id)) ||
+      plan.blockers.includes("cyclic_module_graph")) throw Error();
+  plan.matched_allowlist.forEach(checkDependency);
+  plan.unmatched_dependencies.forEach(checkDependency);
+  if ((plan.unmatched_dependencies.length > 0) !== plan.blockers.includes("dependency_not_exact_allowlist_match") ||
+      (plan.unresolved_imports.length > 0) !== plan.blockers.includes("unresolved_imports")) throw Error();
+}
+function checkAdapterRegistry(data) {
+  if (!hasKeys(data, ["version", "adapters", "authority"]) || data.version !== "1" || data.authority !== "none" ||
+      !Array.isArray(data.adapters) || data.adapters.length < 1 || data.adapters.length > 64) throw Error();
+  const ids = new Set();
+  for (const a of data.adapters) {
+    if (!hasKeys(a, ["id", "scope", "status"]) || !GRAPH_KEY.test(a.id) || ids.has(a.id) ||
+        typeof a.scope !== "string" || !a.scope || !ADAPTER_STATUS.has(a.status)) throw Error();
+    ids.add(a.id);
+  }
+}
 function checkTimingSummary(s) {
   if (!hasKeys(s, ["count", "min_ms", "median_ms", "max_ms"]) ||
       !Number.isInteger(s.count) || s.count < 1 ||
@@ -537,6 +585,67 @@ select.onchange = async () => {
         data.qualification
       ];
       return show(data.job_id + " / attempt plan / " + data.action + " (rev " + data.revision + ")", lines);
+    }
+    if (Object.hasOwn(data, "graph_sha256") || (Object.hasOwn(data, "bundle_id") && Object.hasOwn(data, "plan"))) {
+      let plan = data;
+      let bound = null;
+      if (Object.hasOwn(data, "bundle_id")) {
+        if (!hasKeys(data, ["bundle_id", "bundle_manifest_sha256", "plan"]) || !JOB_ID.test(data.bundle_id) ||
+            !digest(data.bundle_manifest_sha256)) throw Error();
+        plan = data.plan;
+        bound = data;
+      }
+      checkGraphPlan(plan);
+      if (bound && plan.blockers.includes("source_bundle_and_dependency_provenance_unverified")) throw Error();
+      const depLine = d => "  " + d.name + " " + d.version + "  license " + d.license + "  sha256 " + d.sha256;
+      const lines = [
+        "read-only logical module graph; not import or behavior proof; authority: none",
+        "",
+        ...(bound
+          ? ["Source bundle  " + bound.bundle_id + " (paths and hashes checked against copied snapshot)",
+             "Bundle manifest SHA-256  " + bound.bundle_manifest_sha256]
+          : ["Source bundle  not bound (graph file only; module hashes not checked against source)"]),
+        "Graph SHA-256  " + plan.graph_sha256,
+        "Entry module  " + plan.entry_module,
+        "Modules  " + plan.module_evidence.length,
+        "Dependency order  " + (plan.dependency_order === null
+          ? "none (CYCLE: no dependency-first order exists)"
+          : plan.dependency_order.join(" -> ")),
+        "Import edges  not included in core output",
+        "",
+        "Locked dependencies matching allowlist (label match only, not legal approval)",
+        ...(plan.matched_allowlist.length ? plan.matched_allowlist.map(depLine) : ["  none"]),
+        "Locked dependencies NOT matching allowlist",
+        ...(plan.unmatched_dependencies.length ? plan.unmatched_dependencies.map(d => "  BLOCKED" + depLine(d)) : ["  none"]),
+        "Unresolved imports (review required)",
+        ...(plan.unresolved_imports.length ? plan.unresolved_imports.map(s => "  UNKNOWN  " + s) : ["  none"]),
+        "",
+        "Blockers",
+        ...plan.blockers.map(b => "  BLOCKER  " + b),
+        "",
+        "Qualification",
+        plan.qualification
+      ];
+      show((bound ? bound.bundle_id + " / bundle graph / " : "module graph / ") + plan.module_evidence.length +
+        " modules / " + plan.blockers.length + " blockers", lines);
+      renderTable(["Module", "Relative path", "Source SHA-256"],
+        plan.module_evidence.map(m => [m.id + (m.id === plan.entry_module ? " (entry)" : ""), m.relative_path, m.source_sha256]),
+        plan.module_evidence.find(m => m.id === plan.entry_module).source_sha256);
+      return;
+    }
+    if (Object.hasOwn(data, "adapters") && Object.hasOwn(data, "authority")) {
+      checkAdapterRegistry(data);
+      const label = {narrow_preview: "NARROW PREVIEW", fixture_assembly_only: "FIXTURE ASSEMBLY ONLY", unsupported: "UNSUPPORTED"};
+      const supported = data.adapters.filter(a => a.status !== "unsupported").length;
+      const lines = [
+        "declared adapter capability limits; not a support or compatibility claim; authority: none",
+        "",
+        "Adapters  " + data.adapters.length + " (" + supported + " limited, " +
+          (data.adapters.length - supported) + " unsupported)",
+        "",
+        ...data.adapters.map(a => label[a.status] + "  " + a.id + "  " + a.scope)
+      ];
+      return show("adapter registry / " + supported + " limited / " + (data.adapters.length - supported) + " unsupported", lines);
     }
     if (Object.hasOwn(data, "proposals") && Object.hasOwn(data, "authority")) {
       checkExperienceReport(data);

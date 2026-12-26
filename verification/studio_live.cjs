@@ -369,6 +369,54 @@ async function main() {
     }
   });
 
+  // Multi-file (v0.2): real graph planning, bundle binding and adapter limits.
+  const schemas = path.join(root, "schemas");
+  await step("graph-plan: shared example shows blockers", async () => {
+    const v = await loadText(ok(["graph-plan", path.join(schemas, "module-graph.json")]));
+    assert.equal(v.status, "module graph / 2 modules / 4 blockers");
+    assert.ok(v.lines.includes("  UNKNOWN  dynamic_feature"));
+  });
+  await step("graph-plan: cycle has no dependency order", async () => {
+    const graph = JSON.parse(fs.readFileSync(path.join(schemas, "module-graph.json"), "utf8"));
+    graph.modules[1].imports = ["main"];
+    Object.assign(graph, {dependencies: [], allowlist: [], unresolved_imports: []});
+    const file = path.join(ws, "cyclic-graph.json");
+    fs.writeFileSync(file, JSON.stringify(graph));
+    const v = await loadText(ok(["graph-plan", file]));
+    assert.ok(v.lines.includes("Dependency order  none (CYCLE: no dependency-first order exists)"));
+    assert.ok(v.lines.includes("  BLOCKER  cyclic_module_graph"));
+  });
+  const manifest = path.join(schemas, "bundle-greeting-manifest.json");
+  const bundleGraph = path.join(schemas, "bundle-greeting-graph.json");
+  ok(wsArgs("bundle-import", manifest, path.join(schemas, "fixtures", "bundle-greeting"), "--approve",
+    "--manifest-sha256", sha(manifest)));
+  await step("bundle-graph: graph bound to copied source snapshot", async () => {
+    const v = await loadText(ok(wsArgs("bundle-graph", "greeting", bundleGraph)));
+    assert.equal(v.status, "greeting / bundle graph / 2 modules / 2 blockers");
+    assert.ok(v.lines.includes("Source bundle  greeting (paths and hashes checked against copied snapshot)"));
+    assert.ok(v.lines.includes("  BLOCKER  dependency_provenance_unverified"));
+  });
+  await step("bundle-graph: changed copied source refused", async () => {
+    const copied = path.join(workspace, "bundles", "bundle-greeting", "files", "greetings.py");
+    const original = fs.readFileSync(copied);
+    fs.appendFileSync(copied, "# changed\n");
+    try {
+      const r = cli(wsArgs("bundle-graph", "greeting", bundleGraph));
+      assert.notEqual(r.code, 0);
+      assert.equal((await loadText(r.out)).status, INVALID);
+    } finally {
+      fs.writeFileSync(copied, original);
+    }
+    assert.equal(cli(wsArgs("bundle-graph", "greeting", bundleGraph)).code, 0);
+  });
+  await step("adapter-registry: unsupported adapters flagged", async () => {
+    const v = await loadText(ok(["adapter-registry"]));
+    assert.equal(v.status, "adapter registry / 2 limited / 7 unsupported");
+    for (const id of ["node_js", "desktop_ui", "java_csharp", "c_cpp", "hardware"]) {
+      assert.ok(v.lines.some(l => l.startsWith("UNSUPPORTED  " + id + "  ")), id);
+    }
+  });
+
   // Changed input: core fails closed with no JSON; Studio must not show a job.
   fs.appendFileSync(source, "# changed\n");
   await step("changed source: CLI fails closed, Studio shows no job", async () => {
