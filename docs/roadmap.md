@@ -283,3 +283,10 @@ restart preparation for unlocked failed or unfinished jobs. It keeps the old
 journal and partial outputs intact. This is a partial v0.1.1 recovery
 deliverable; OS-owned process-tree cancellation, authenticated terminal
 evidence and same-job resume remain open.
+
+## Experimental Windows static containment
+
+The [opt-in contained static path](windows-contained-static.md) is a partial
+v0.1.1 lifecycle deliverable for trusted native Python 3.13 on Windows.
+Formal process-tree termination proof, explicit cancel/resume authorization,
+container cleanup and independent cross-platform acceptance are still open.

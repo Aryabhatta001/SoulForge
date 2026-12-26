@@ -82,3 +82,11 @@ The static worker ownership guard also attempts bounded direct-child cleanup
 on post-spawn setup or polling errors. It does not convert an ambiguous outcome
 into terminal evidence, nor kill a process selected by PID or name. Descendants
 and container cleanup remain separate gates.
+
+The [Windows contained static candidate](docs/windows-contained-static.md)
+requires an explicitly configured native Python 3.13 executable, rejects
+reparse aliases and uses a private kill-on-close Job Object plus a local
+launch gate. Normal completion requires observed zero active job members.
+Closing the job requests member termination but is not verified post-close
+tree evidence; timeout remains unfinished. This is not an authenticated
+channel, malicious-input sandbox or container cleanup mechanism.

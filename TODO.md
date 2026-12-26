@@ -234,3 +234,8 @@ Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md),
 
 - [x] Push latest Akshay core and documentation at `a73ecb6` and verify [Windows and isolated hosted CI](https://github.com/Aryabhatta001/SoulForge/actions/runs/51978892362), both PASS.
 - [x] Recheck current [SECURITY.md](SECURITY.md), root docs and all tracked Markdown paths; relative file-link audit passed. Keep dated handoffs and evidence unchanged. Full security acceptance remains open.
+
+- [x] Akshay: reproduce the Microsoft Store Python broker escape and reject
+  aliases in the [experimental Windows static containment path](docs/windows-contained-static.md).
+- [ ] Akshay: complete independent Windows containment/dependency review,
+  explicit cancellation request lifecycle, termination receipts and same-job resume.

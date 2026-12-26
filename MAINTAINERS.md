@@ -48,3 +48,7 @@ Hosted [Windows and isolated checks](https://github.com/Aryabhatta001/SoulForge/
 Akshay's [fresh-source recovery](docs/fresh-recovery.md) is a separate core
 command with a stdout receipt. Rehan's future consumer review remains separate;
 no shared schema, cancellation/resume or release approval is implied.
+
+Akshay's [experimental Windows static containment](docs/windows-contained-static.md)
+is an opt-in native core/CLI change, not team gate acceptance. Rudra and Rehan
+retain their worker protocol and Studio ownership.

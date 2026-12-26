@@ -384,6 +384,10 @@ impl From<StaticAction> for JobAction {
 }
 
 fn worker(action: JobAction, job: Job, approve: bool) -> Result<ExitCode, String> {
+    #[cfg(windows)]
+    if matches!(action, JobAction::Analyze | JobAction::Draft) && containment_requested() {
+        contained_python_path()?;
+    }
     let store =
         JobStore::open_or_adopt(&job.workspace, &job.id).map_err(|error| error.to_string())?;
     let writer = store.writer().map_err(|error| error.to_string())?;
@@ -437,6 +441,39 @@ fn worker_output(
     job: &Job,
     approve: bool,
 ) -> Result<WorkerOutput, WorkerFailure> {
+    #[cfg(windows)]
+    if matches!(action, JobAction::Analyze | JobAction::Draft) && containment_requested() {
+        let exe = std::env::current_exe()
+            .map_err(|error| WorkerFailure::ExecutableLocation(error.kind()))?;
+        let project = JobStore::open(&job.workspace, &job.id)
+            .and_then(|store| store.project())
+            .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+        if project.active_action != Some(action) {
+            return Err(WorkerFailure::Wait(std::io::ErrorKind::InvalidData));
+        }
+        // The helper is this exact CLI, not an arbitrary supplied program.
+        let mut helper = Command::new(exe);
+        helper
+            .arg("--soulforge-static-gate-internal")
+            .arg(&job.id)
+            .arg(&job.workspace)
+            .arg(project.revision.to_string())
+            .arg(&project.source.sha256)
+            .arg(if action == JobAction::Analyze {
+                "analyze"
+            } else {
+                "draft"
+            });
+        return worker_result::spawn_contained_static_worker(&mut helper);
+    }
+    let mut cmd = build_worker_command(action, job, approve)?;
+    match action {
+        JobAction::Analyze | JobAction::Draft => spawn_static_worker(&mut cmd),
+        JobAction::Verify | JobAction::Export => spawn_worker(&mut cmd),
+    }
+}
+
+fn worker_script() -> Result<PathBuf, WorkerFailure> {
     let exe =
         std::env::current_exe().map_err(|error| WorkerFailure::ExecutableLocation(error.kind()))?;
     let bundled = exe.with_file_name("intelligence").join("worker.py");
@@ -448,6 +485,15 @@ fn worker_output(
     if !script.is_file() {
         return Err(WorkerFailure::MissingWorker);
     }
+    Ok(script)
+}
+
+fn build_worker_command(
+    action: JobAction,
+    job: &Job,
+    approve: bool,
+) -> Result<Command, WorkerFailure> {
+    let script = worker_script()?;
     let mut cmd = python_worker_command();
     cmd.arg(script);
     cmd.arg(match action {
@@ -462,13 +508,170 @@ fn worker_output(
     if approve {
         cmd.arg("--approve");
     }
-    match action {
-        JobAction::Analyze | JobAction::Draft => spawn_static_worker(&mut cmd),
-        JobAction::Verify | JobAction::Export => spawn_worker(&mut cmd),
+    Ok(cmd)
+}
+
+#[cfg(windows)]
+fn containment_requested() -> bool {
+    std::env::var_os("SOULFORGE_WINDOWS_CONTAINED_STATIC").as_deref()
+        == Some(std::ffi::OsStr::new("1"))
+}
+
+#[cfg(windows)]
+fn contained_python_path() -> Result<PathBuf, String> {
+    use std::os::windows::fs::MetadataExt;
+    use std::path::{Component, Prefix};
+    let path = std::env::var_os("SOULFORGE_WINDOWS_CONTAINED_PYTHON")
+        .map(PathBuf::from)
+        .ok_or_else(|| {
+            "contained Windows static mode requires an explicit native Python 3.13 executable"
+                .to_owned()
+        })?;
+    if !path.is_absolute()
+        || !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+        || path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_none_or(|name| !name.eq_ignore_ascii_case("python.exe"))
+    {
+        return Err("contained static mode requires an absolute local python.exe path".into());
     }
+    // WindowsApps aliases can broker Python outside the Job Object. Refuse
+    // reparse files/ancestors rather than resolving them and silently escaping.
+    for (index, ancestor) in path.ancestors().enumerate() {
+        let m = std::fs::symlink_metadata(ancestor)
+            .map_err(|_| "contained Python path is unavailable".to_owned())?;
+        if m.file_attributes() & 0x400 != 0
+            || (index == 0 && !m.is_file())
+            || (index != 0 && !m.is_dir())
+        {
+            return Err(
+                "contained Python must be a native regular executable with non-reparse ancestors"
+                    .into(),
+            );
+        }
+    }
+    Ok(path)
+}
+
+#[cfg(windows)]
+fn contained_worker_command(action: JobAction, job: &Job) -> Result<Command, String> {
+    let python = contained_python_path()?;
+    let script = worker_script().map_err(|error| error.to_string())?;
+    let mut cmd = Command::new(python);
+    // Check version and run the trusted worker in the SAME native Python
+    // process. No py launcher or separate version-check process is involved.
+    cmd.args(["-I", "-X", "utf8", "-c",
+        "import sys, runpy; sys.version_info[:2] == (3, 13) or sys.exit(103); sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"])
+        .arg(script)
+        .arg(if action == JobAction::Analyze { "analyze" } else { "draft" })
+        .arg(&job.id).arg("--workspace").arg(&job.workspace);
+    Ok(cmd)
+}
+
+/// This internal helper starts only the fixed trusted static worker using the
+/// explicitly configured, preflighted native Python interpreter.
+/// EOF, partial or extra bytes deny launch. The gate is a local cooperation
+/// mechanism, not an authentication/security boundary against hostile users.
+#[cfg(windows)]
+fn static_worker_gate(
+    job: &Job,
+    action: StaticAction,
+    revision: u64,
+    source_sha256: &str,
+) -> Result<ExitCode, String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut gate = Vec::new();
+    std::io::stdin()
+        .lock()
+        .take((worker_result::STATIC_GATE.len() + 1) as u64)
+        .read_to_end(&mut gate)
+        .map_err(|_| "static launch gate unavailable".to_owned())?;
+    if gate != worker_result::STATIC_GATE {
+        return Err("static launch gate denied".into());
+    }
+    let action = JobAction::from(action);
+    // Require the genuine committed active static action before starting any worker.
+    let store = JobStore::open(&job.workspace, &job.id)
+        .map_err(|_| "static launch identity unavailable".to_owned())?;
+    let project = store
+        .project()
+        .map_err(|_| "static launch identity invalid".to_owned())?;
+    let observed = store
+        .recovery_plan()
+        .map_err(|_| "static launch lock observation failed".to_owned())?;
+    if project.active_action != Some(action)
+        || project.revision != revision
+        || project.source.sha256 != source_sha256
+        || observed.revision != revision
+        || observed.unfinished_action != Some(action)
+        || !observed.lock_observed
+        || store
+            .project()
+            .map_err(|_| "static launch identity invalid".to_owned())?
+            != project
+    {
+        return Err("static launch identity, action or lock mismatch".into());
+    }
+    let status = contained_worker_command(action, job)?
+        .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .status()
+        .map_err(|_| "static helper could not start worker".to_owned())?;
+    // Preserve the worker's platform exit code rather than truncating to u8.
+    std::process::exit(status.code().unwrap_or(1));
+}
+
+#[cfg(windows)]
+fn internal_gate_args(
+    mut args: impl Iterator<Item = std::ffi::OsString>,
+) -> Result<ExitCode, String> {
+    fn text(arg: Option<std::ffi::OsString>) -> Result<String, String> {
+        arg.and_then(|arg| arg.into_string().ok())
+            .ok_or_else(|| "invalid static helper identity".to_owned())
+    }
+    let id = text(args.next())?;
+    let workspace = PathBuf::from(
+        args.next()
+            .ok_or_else(|| "invalid static helper workspace".to_owned())?,
+    );
+    let revision = text(args.next())?
+        .parse::<u64>()
+        .map_err(|_| "invalid static helper revision".to_owned())?;
+    let source_sha256 = text(args.next())?;
+    let action = match text(args.next())?.as_str() {
+        "analyze" => StaticAction::Analyze,
+        "draft" => StaticAction::Draft,
+        _ => return Err("invalid static helper action".into()),
+    };
+    if args.next().is_some() {
+        return Err("unexpected static helper argument".into());
+    }
+    static_worker_gate(&Job { id, workspace }, action, revision, &source_sha256)
 }
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    {
+        let mut args = std::env::args_os().skip(1);
+        if args.next().as_deref() == Some(std::ffi::OsStr::new("--soulforge-static-gate-internal"))
+        {
+            return match internal_gate_args(args) {
+                Ok(code) => code,
+                Err(error) => {
+                    eprintln!("{error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+    }
+    run_cli()
+}
+
+#[inline(never)]
+fn run_cli() -> ExitCode {
     let command = match Cli::try_parse() {
         Ok(cli) => cli.command,
         Err(error) => return usage(&error),
@@ -756,6 +959,8 @@ fn main() -> ExitCode {
         Action::RetryStatic {job, action, approve, revision, source_sha256} => {
             (|| {
                 let action = action.into();
+                #[cfg(windows)]
+                if containment_requested() { contained_python_path()?; }
                 let store = JobStore::open(&job.workspace, &job.id).map_err(|e| e.to_string())?;
                 let writer = store.writer().map_err(|e| e.to_string())?;
                 writer.start_reviewed_static_retry(action, approve, revision, &source_sha256)

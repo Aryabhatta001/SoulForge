@@ -208,6 +208,8 @@ fn before_static_deadline(now: Instant, deadline: Instant) -> bool {
 struct StaticChild {
     child: Child,
     cleanup_attempted: bool,
+    #[cfg(windows)]
+    job: Option<win32job::Job>,
 }
 
 impl StaticChild {
@@ -215,11 +217,28 @@ impl StaticChild {
         Self {
             child,
             cleanup_attempted: false,
+            #[cfg(windows)]
+            job: None,
         }
+    }
+
+    fn group_empty(&self) -> Result<bool, WorkerFailure> {
+        #[cfg(windows)]
+        if let Some(job) = &self.job {
+            return job
+                .query_basic_and_io_accounting_info()
+                .map(|info| info.active_processes == 0)
+                .map_err(|_| WorkerFailure::Wait(io::ErrorKind::Other));
+        }
+        Ok(true)
     }
 
     fn stop_and_reap(&mut self) -> bool {
         self.cleanup_attempted = true;
+        // Closing our anonymous job requests termination of its members. After
+        // close we cannot query membership, so terminal tree state is unproven.
+        #[cfg(windows)]
+        drop(self.job.take());
         match self.child.try_wait() {
             Ok(Some(_)) => return true,
             Ok(None) => {}
@@ -259,7 +278,57 @@ fn spawn_static_with_deadline(
         .map_err(|error| WorkerFailure::Spawn(error.kind()))?;
     let deadline = Instant::now() + timeout;
     // Install the ownership guard before any fallible post-spawn operation.
+    collect_static_child(StaticChild::new(child), deadline)
+}
+
+#[cfg(windows)]
+pub(super) const STATIC_GATE: &[u8] = b"SOULFORGE-STATIC-GATE-v1\n";
+
+/// The supervisor launches a trusted inert helper that cannot start the
+/// worker before the exact gate bytes and EOF arrive. Unlike suspended-spawn
+/// attachment, a supervisor exit before assignment closes that pipe and the
+/// helper refuses to launch. A setup error is never reported as spawn retry
+/// authority; the unfinished journal remains visible.
+#[cfg(windows)]
+pub(super) fn spawn_contained_static_worker(
+    cmd: &mut Command,
+) -> Result<WorkerOutput, WorkerFailure> {
+    use std::{io::Write, os::windows::io::AsRawHandle};
+    let mut limits = win32job::ExtendedLimitInfo::new();
+    limits.limit_kill_on_job_close();
+    let job = win32job::Job::create_with_limit_info(&limits)
+        .map_err(|_| WorkerFailure::Wait(io::ErrorKind::Other))?;
+    let child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+    let deadline = Instant::now() + Duration::from_secs(60);
     let mut child = StaticChild::new(child);
+    job.assign_process(child.child.as_raw_handle() as isize)
+        .map_err(|_| WorkerFailure::Wait(io::ErrorKind::Other))?;
+    child.job = Some(job);
+    if !before_static_deadline(Instant::now(), deadline) {
+        return Err(WorkerFailure::StaticTimeout {
+            direct_child_reaped: child.stop_and_reap(),
+        });
+    }
+    let mut gate = child
+        .child
+        .stdin
+        .take()
+        .ok_or(WorkerFailure::Wait(io::ErrorKind::Other))?;
+    gate.write_all(STATIC_GATE)
+        .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+    drop(gate);
+    collect_static_child(child, deadline)
+}
+
+fn collect_static_child(
+    mut child: StaticChild,
+    deadline: Instant,
+) -> Result<WorkerOutput, WorkerFailure> {
     let stdout = child
         .child
         .stdout
@@ -292,7 +361,7 @@ fn spawn_static_with_deadline(
                 .try_wait()
                 .map_err(|error| WorkerFailure::Wait(error.kind()))?;
         }
-        if status.is_some() && out.is_finished() && err.is_finished() {
+        if status.is_some() && out.is_finished() && err.is_finished() && child.group_empty()? {
             // Readiness polling can cross the deadline. Return timeout rather
             // than accepting even a seemingly successful late outcome.
             if !before_static_deadline(Instant::now(), deadline) {
