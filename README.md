@@ -281,3 +281,14 @@ See [the Windows contained static worker](docs/windows-contained-static.md)
 for the opt-in native Python configuration, launch gate and limitations. Do
 not use the Microsoft Store Python alias in this mode. Same-job resume and
 general cancellation remain unaccepted.
+
+### Durable fresh-recovery lineage
+
+New recover-fresh operations also retain a bounded local lineage record before
+committing the new Imported event. Inspect it without executing either job:
+
+    soulforge fresh-recovery-status NEW --workspace workspace
+
+See [fresh recovery lineage](docs/fresh-recovery-lineage.md) for exact event
+identity checks, legacy compatibility, and limitations. This is not a
+cancellation, termination, authentication, or resume receipt.

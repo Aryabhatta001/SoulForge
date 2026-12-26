@@ -96,3 +96,10 @@ attempt counts and a typed advisory disposition. It never launches Python,
 acquires or clears the writer lock, terminates a process, or accepts residual
 output. Actual retry revalidates the exact identity and preconditions under the
 writer lock. A trusted journal is not authenticated termination evidence.
+
+The [fresh recovery lineage inspection](docs/fresh-recovery-lineage.md) checks
+the previous committed journal prefix, new import event and copied source.
+The bounded write-new record precedes publishing the new Imported event;
+missing or changed metadata does not constitute verified lineage. This
+trusted-local record is not signed, not process termination evidence, and
+not an execution gate or permission to resume.

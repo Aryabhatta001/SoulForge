@@ -105,6 +105,8 @@ enum Action {
         #[arg(long)]
         source_sha256: String,
     },
+    /// Check a fresh recovery lineage without executing or modifying either job
+    FreshRecoveryStatus(Job),
     /// Copy exact approved manifest-listed Python source bytes into a separate bundle
     BundleImport {
         manifest: PathBuf,
@@ -674,6 +676,30 @@ fn main() -> ExitCode {
             };
         }
     }
+    // On Windows the default executable main-thread stack is too small for
+    // the growing debug Clap command tree. Keep the internal inert gate on
+    // the original thread; parse/dispatch public CLI on one bounded stack.
+    #[cfg(windows)]
+    {
+        match std::thread::Builder::new()
+            .name("soulforge-cli".into())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(run_cli)
+        {
+            Ok(thread) => match thread.join() {
+                Ok(code) => code,
+                Err(_) => {
+                    eprintln!("SoulForge command failed unexpectedly");
+                    ExitCode::FAILURE
+                }
+            },
+            Err(error) => {
+                eprintln!("Cannot start SoulForge command ({:?})", error.kind());
+                ExitCode::FAILURE
+            }
+        }
+    }
+    #[cfg(not(windows))]
     run_cli()
 }
 
@@ -753,6 +779,11 @@ fn run_cli() -> ExitCode {
             JobStore::recover_fresh(&job.workspace, &job.id, &new_id, approve, revision, &source_sha256)
                 .map_err(|e| e.to_string())
                 .and_then(|receipt| serde_json::to_string_pretty(&receipt).map_err(|e| e.to_string()))
+                .map(|json| { println!("{json}"); ExitCode::SUCCESS }),
+        Action::FreshRecoveryStatus(job) =>
+            JobStore::fresh_recovery_status(&job.workspace, &job.id)
+                .map_err(|error| error.to_string())
+                .and_then(|status| serde_json::to_string_pretty(&status).map_err(|error| error.to_string()))
                 .map(|json| { println!("{json}"); ExitCode::SUCCESS }),
         Action::BundleImport {manifest,source_root,workspace,approve,manifest_sha256} =>
             soulforge_core::store::import_bundle(&workspace,&source_root,&manifest,approve,&manifest_sha256)

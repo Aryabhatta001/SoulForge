@@ -230,6 +230,22 @@ fn fresh_recovery_copies_only_reviewed_input_and_preserves_failed_job() {
     assert_eq!(receipt["source_sha256"], digest);
     assert_eq!(receipt["previous_process_state"], "unproven");
     assert_eq!(receipt["execution_started"], false);
+    let lineage_path = workspace.join("projects/job-fresh/.soulforge/fresh-recovery-v1.json");
+    let lineage_bytes = fs::read(&lineage_path).unwrap();
+    let status = lineage_status(root);
+    assert_eq!(status["kind"], "fresh_recovery_status");
+    assert_eq!(status["authority"], "none");
+    assert_eq!(status["previous_reason"], "unfinished_action");
+    assert_eq!(status["previous_revision"], 2);
+    assert_eq!(status["new_current_revision"], 1);
+    assert_eq!(status["source_sha256"], digest);
+    assert_eq!(status["previous_process_state"], "unproven");
+    assert_eq!(status["execution_started_by_recovery"], false);
+    assert_eq!(
+        status["lineage_sha256"],
+        soulforge_core::project::sha256(&lineage_bytes)
+    );
+    assert_eq!(fs::read(lineage_path).unwrap(), lineage_bytes);
     let fresh = JobStore::open(&workspace, "fresh").unwrap();
     let project = fresh.project().unwrap();
     assert_eq!(project.source, store.project().unwrap().source);
@@ -315,6 +331,9 @@ fn fresh_recovery_of_recorded_failure_has_single_winner_for_same_destination() {
         [first.join().unwrap(), second.join().unwrap()]
     });
     assert_eq!(results.iter().filter(|r| r.status.success()).count(), 1);
+    let status = lineage_status(root);
+    assert_eq!(status["previous_reason"], "recorded_failure");
+    assert_eq!(status["previous_revision"], 3);
     assert_eq!(cli(root, &["events", "demo"]).stdout, journal);
     assert_eq!(
         JobStore::open(&workspace, "fresh")
@@ -325,4 +344,216 @@ fn fresh_recovery_of_recorded_failure_has_single_winner_for_same_destination() {
         1
     );
     assert!(!workspace.join("projects/job-demo/.soulforge/lock").exists());
+}
+
+fn lineage_status(root: &Path) -> Value {
+    let result = cli(root, &["fresh-recovery-status", "fresh"]);
+    assert!(result.status.success(), "{result:?}");
+    serde_json::from_slice(&result.stdout).unwrap()
+}
+
+fn fail_lineage_status(root: &Path) {
+    let result = cli(root, &["fresh-recovery-status", "fresh"]);
+    assert!(!result.status.success(), "{result:?}");
+    assert!(result.stdout.is_empty());
+}
+
+fn failed_recovery_fixture(root: &Path) -> (JobStore, JobStore) {
+    let workspace = root.join("workspace");
+    fs::write(
+        root.join("input.py"),
+        b"raise RuntimeError('not executed')\n",
+    )
+    .unwrap();
+    assert!(cli(root, &["init"]).status.success());
+    assert!(cli(root, &["import", "demo", "input.py"]).status.success());
+    let old = JobStore::open(&workspace, "demo").unwrap();
+    let writer = old.writer().unwrap();
+    writer.start(JobAction::Analyze).unwrap();
+    writer
+        .fail(JobAction::Analyze, "synthetic failure")
+        .unwrap();
+    drop(writer);
+    let digest = old.project().unwrap().source.sha256;
+    let recover = cli(
+        root,
+        &[
+            "recover-fresh",
+            "demo",
+            "fresh",
+            "--approve",
+            "--revision",
+            "3",
+            "--source-sha256",
+            &digest,
+        ],
+    );
+    assert!(recover.status.success(), "{recover:?}");
+    let new = JobStore::open(&workspace, "fresh").unwrap();
+    (old, new)
+}
+
+#[test]
+fn fresh_recovery_lineage_survives_later_commits_without_claiming_termination() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let (old, new) = failed_recovery_fixture(root);
+    let first = lineage_status(root);
+    let old_writer = old.writer().unwrap();
+    old_writer.start(JobAction::Analyze).unwrap();
+    old_writer
+        .fail(JobAction::Analyze, "second synthetic failure")
+        .unwrap();
+    drop(old_writer);
+    let new_writer = new.writer().unwrap();
+    new_writer.start(JobAction::Analyze).unwrap();
+    let lock = root.join("workspace/projects/job-fresh/.soulforge/lock");
+    let lock_bytes = fs::read(&lock).unwrap();
+    let report = lineage_status(root);
+    assert_eq!(report["previous_revision"], 3);
+    assert_eq!(report["previous_current_revision"], 5);
+    assert_eq!(report["new_revision"], 1);
+    assert_eq!(report["new_current_revision"], 2);
+    assert_eq!(
+        report["previous_history_sha256"],
+        first["previous_history_sha256"]
+    );
+    assert_eq!(
+        report["new_import_event_sha256"],
+        first["new_import_event_sha256"]
+    );
+    assert_eq!(report["lineage_sha256"], first["lineage_sha256"]);
+    assert_eq!(report["authority"], "none");
+    assert_eq!(report["previous_process_state"], "unproven");
+    assert_eq!(fs::read(lock).unwrap(), lock_bytes);
+    assert_eq!(old.events().unwrap().len(), 5);
+    assert_eq!(new.events().unwrap().len(), 2);
+    drop(new_writer);
+}
+
+#[test]
+fn fresh_recovery_lineage_rejects_changed_records_and_input() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    failed_recovery_fixture(root);
+    let original_status = lineage_status(root);
+    for relative in [
+        "workspace/projects/job-demo/.soulforge/events/00000003.json",
+        "workspace/projects/job-fresh/.soulforge/events/00000001.json",
+    ] {
+        let path = root.join(relative);
+        let original = fs::read(&path).unwrap();
+        let mut changed: Value = serde_json::from_slice(&original).unwrap();
+        let t = changed["timestamp_ms"].as_u64().unwrap();
+        changed["timestamp_ms"] = json!(t + 1);
+        fs::write(&path, serde_json::to_vec(&changed).unwrap()).unwrap();
+        fail_lineage_status(root);
+        fs::write(&path, original).unwrap();
+        assert_eq!(lineage_status(root), original_status);
+    }
+    for relative in [
+        "workspace/projects/job-demo/source.py",
+        "workspace/projects/job-fresh/source.py",
+    ] {
+        let path = root.join(relative);
+        let original = fs::read(&path).unwrap();
+        fs::write(&path, b"changed").unwrap();
+        fail_lineage_status(root);
+        fs::write(&path, original).unwrap();
+        assert_eq!(lineage_status(root), original_status);
+    }
+}
+
+#[test]
+fn fresh_recovery_lineage_denies_malformed_missing_or_overclaimed_receipts() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    failed_recovery_fixture(root);
+    let status = lineage_status(root);
+    let path = root.join("workspace/projects/job-fresh/.soulforge/fresh-recovery-v1.json");
+    let original = fs::read(&path).unwrap();
+    for (key, value) in [
+        ("authority", json!("execution")),
+        ("previous_process_state", json!("terminated")),
+        ("execution_started", json!(true)),
+        ("previous_revision", json!(999999)),
+        ("new_revision", json!(2)),
+        ("new_job_id", json!("other")),
+        ("previous_job_id", json!("../bad")),
+        ("previous_reason", json!("residual_output_observed")),
+        ("previous_history_sha256", json!("0".repeat(64))),
+        ("new_import_event_sha256", json!("0".repeat(64))),
+        ("source_sha256", json!("0".repeat(64))),
+        ("unknown_field", json!(true)),
+    ] {
+        let mut changed: Value = serde_json::from_slice(&original).unwrap();
+        changed[key] = value;
+        fs::write(&path, serde_json::to_vec(&changed).unwrap()).unwrap();
+        fail_lineage_status(root);
+    }
+    for bytes in [b"{".to_vec(), vec![b' '; 4097]] {
+        fs::write(&path, bytes).unwrap();
+        fail_lineage_status(root);
+    }
+    // Simulate an absent receipt in a disposable fixture only.
+    fs::remove_file(&path).unwrap();
+    fail_lineage_status(root);
+    fs::write(&path, original).unwrap();
+    assert_eq!(lineage_status(root), status);
+    let ordinary = cli(root, &["fresh-recovery-status", "demo"]);
+    assert!(!ordinary.status.success());
+    assert!(ordinary.stdout.is_empty());
+}
+
+#[test]
+fn fresh_recovery_lineage_marks_residual_presence_as_historical() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let workspace = root.join("workspace");
+    fs::write(root.join("input.py"), b"print('not executed')\n").unwrap();
+    assert!(cli(root, &["init"]).status.success());
+    assert!(cli(root, &["import", "demo", "input.py"]).status.success());
+    let old = JobStore::open(&workspace, "demo").unwrap();
+    let residual = workspace.join("artifacts/job-demo");
+    fs::create_dir(&residual).unwrap();
+    let marker = residual.join("partial");
+    fs::write(&marker, b"uncommitted bytes").unwrap();
+    let digest = old.project().unwrap().source.sha256;
+    let result = cli(
+        root,
+        &[
+            "recover-fresh",
+            "demo",
+            "fresh",
+            "--approve",
+            "--revision",
+            "1",
+            "--source-sha256",
+            &digest,
+        ],
+    );
+    assert!(result.status.success(), "{result:?}");
+    let status = lineage_status(root);
+    assert_eq!(status["previous_reason"], "residual_output_observed");
+    assert_eq!(status["previous_process_state"], "unproven");
+    assert_eq!(fs::read(&marker).unwrap(), b"uncommitted bytes");
+    // Only this disposable test changes its own residual bytes. Inspection
+    // is a historical lineage check, not a residual content proof.
+    fs::write(&marker, b"still uncommitted").unwrap();
+    assert_eq!(lineage_status(root), status);
+    assert_eq!(old.events().unwrap().len(), 1);
+}
+
+#[test]
+fn complete_cli_help_and_version_are_available_on_debug_windows_stack() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    let help = cli(root, &["--help"]);
+    assert!(help.status.success(), "{help:?}");
+    assert!(String::from_utf8_lossy(&help.stdout).contains("fresh-recovery-status"));
+    let version = cli(root, &["--version"]);
+    assert!(version.status.success(), "{version:?}");
+    let subcommand = cli(root, &["fresh-recovery-status", "--help"]);
+    assert!(subcommand.status.success(), "{subcommand:?}");
+    assert!(!root.join("workspace").exists());
 }

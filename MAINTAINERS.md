@@ -56,3 +56,7 @@ retain their worker protocol and Studio ownership.
 Akshay owns the [static retry inspection and stop policy](docs/static-retry-plan.md).
 Rehan retains Studio consumer ownership; Rudra retains worker integration.
 No new shared cancellation or same-job resume contract is accepted.
+
+Akshay owns the [fresh recovery lineage](docs/fresh-recovery-lineage.md) core
+producer and read-only CLI status. Rudra and Rehan retain worker and Studio
+integration ownership; no shared acceptance or release sign-off is implied.

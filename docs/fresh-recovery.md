@@ -86,3 +86,10 @@ static retry/capture/deadline CLI tests then passed separately in Debug,
 including the actual sixty-second timeout fixture. Formatting, locked offline
 all-target Clippy and diff checks passed. This is a development-preview
 checkpoint, not a complete V1.0 or formal security acceptance.
+
+## Later lineage extension (27 December 2026)
+
+The original stdout receipt remains unchanged. New operations also persist
+a separate local lineage record; see [fresh recovery lineage](fresh-recovery-lineage.md)
+and the fresh-recovery-status command. Earlier receipts remain historical
+observations, and missing lineage is not recreated or inferred.

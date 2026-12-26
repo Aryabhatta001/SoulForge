@@ -41,7 +41,8 @@ mod spec;
 pub use attempt::AttemptPlan;
 pub use benchmark::{BenchmarkReport, ImplementationTiming, TimingSummary};
 pub use recovery::{
-    FreshRecoveryReceipt, RecordedFailure, RecoveryPlan, RecoveryRecommendation, UncommittedOutput,
+    FreshRecoveryReceipt, FreshRecoveryStatus, RecordedFailure, RecoveryPlan,
+    RecoveryRecommendation, UncommittedOutput,
 };
 pub use review::ReviewPlan;
 pub use spec::SpecPlan;
@@ -171,6 +172,14 @@ impl JobStore {
     }
 
     fn import_bytes(self, bytes: &[u8]) -> io::Result<Self> {
+        self.import_bytes_before_commit(bytes, |_, _| Ok(()))
+    }
+
+    fn import_bytes_before_commit(
+        self,
+        bytes: &[u8],
+        before_commit: impl FnOnce(&Self, &JobEvent) -> io::Result<()>,
+    ) -> io::Result<Self> {
         let store = self;
         let source = SourceSnapshot::from_bytes(bytes)?;
         fs::create_dir(&store.project)?;
@@ -181,7 +190,9 @@ impl JobStore {
                 .map_err(invalid)?,
         )?;
         store.create_journal()?;
-        store.append(EventData::Imported { source })?;
+        store.append_before_commit(EventData::Imported { source }, |entry| {
+            before_commit(&store, entry)
+        })?;
         Ok(store)
     }
 
@@ -375,6 +386,14 @@ impl JobStore {
     }
 
     fn append(&self, event: EventData) -> io::Result<()> {
+        self.append_before_commit(event, |_| Ok(()))
+    }
+
+    fn append_before_commit(
+        &self,
+        event: EventData,
+        before_commit: impl FnOnce(&JobEvent) -> io::Result<()>,
+    ) -> io::Result<()> {
         let mut events = self.records()?;
         if events.len() >= MAX_EVENTS {
             return Err(invalid("journal event limit reached"));
@@ -400,6 +419,13 @@ impl JobStore {
         if current_size + bytes.len() as u64 > MAX_JOURNAL_BYTES as u64 {
             return Err(invalid("journal storage limit reached"));
         }
+        // For a fresh recovery, persist its lineage before publishing the
+        // Imported event. Failed metadata writes cannot commit an import.
+        before_commit(
+            events
+                .last()
+                .ok_or_else(|| invalid("missing prepared journal entry"))?,
+        )?;
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(invalid)?

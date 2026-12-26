@@ -242,3 +242,6 @@ Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md),
 
 - [x] Akshay: expose read-only [static retry plan and stop matrix](docs/static-retry-plan.md), sharing the native retry/start checks; no cancellation or resume authority.
 - [ ] Shared: approve exact run identity, cancellation signaling, OS-owned terminal and residual receipts; independently test before enabling state changes.
+
+- [x] Akshay: persist and inspect [fresh recovery lineage](docs/fresh-recovery-lineage.md), bound to exact prior journal prefix and new import event; status remains advisory.
+- [ ] Shared: accept authentic run-stop and residual receipts before in-place cancellation/resume; local recovery lineage is not a substitute.

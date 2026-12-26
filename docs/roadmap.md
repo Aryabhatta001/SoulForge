@@ -297,3 +297,11 @@ The [retry-plan command and stop matrix](static-retry-plan.md) distinguish
 reviewable pre-child failures from exhausted budgets, active locks, unfinished
 actions and leftover output. This is a partial v0.1.1 deliverable, not a
 terminal cancellation receipt or acceptance of a shared resume protocol.
+
+## Durable fresh recovery lineage
+
+The [fresh recovery lineage](fresh-recovery-lineage.md) now records the
+historical old job prefix and new import identity before publishing a new
+Imported event. The read-only inspection has no execution authority.
+Partial v0.1.1 recovery progress; process-tree cancellation, authenticated
+stop evidence, residual reconciliation and same-job resume remain open.
