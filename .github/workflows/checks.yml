@@ -39,3 +39,6 @@ jobs:
         env:
           SOULFORGE_CONTAINER_TEST: '1'
       - run: node verification/studio.cjs
+      - run: node verification/studio_live.cjs
+        env:
+          SOULFORGE_CONTAINER_TEST: '1'

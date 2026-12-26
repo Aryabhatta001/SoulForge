@@ -1,0 +1,307 @@
+// Live Studio consumer check: run the real native CLI on a disposable workspace,
+// then load every JSON it emits through the real studio/index.html file handler.
+// No hand-written fixtures are used here; expected text is typed on purpose so it
+// stays independent of the producer output.
+//
+// Usage (repository root, after `cargo build --locked`):
+//   node verification/studio_live.cjs
+// Optional:
+//   SOULFORGE_BIN=path/to/soulforge   use a specific CLI build
+//   SOULFORGE_CONTAINER_TEST=1        also run Docker verify/export (needs
+//                                     python:3.13-slim and rust:1.90-slim)
+// The crash case replaces the Python worker with a sleeping stub on PATH and
+// SIGKILLs the CLI; it is skipped on Windows and reported as SKIP.
+"use strict";
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const vm = require("node:vm");
+const crypto = require("node:crypto");
+const assert = require("node:assert/strict");
+const {spawn, spawnSync} = require("node:child_process");
+
+const root = path.resolve(__dirname, "..");
+const exe = process.platform === "win32" ? "soulforge.exe" : "soulforge";
+const bin = process.env.SOULFORGE_BIN || path.join(root, "target", "debug", exe);
+if (!fs.existsSync(bin)) {
+  console.error("CLI not found at " + bin + "; run `cargo build --locked` first");
+  process.exit(2);
+}
+const greeting = path.join(root, "verification", "greeting.py");
+const GREETING_SHA = "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5";
+const HELLO_SHA = "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9";
+const RUN = "2d30397adb29400da1e98541bfc43b60";
+const INVALID = "Choose a valid SoulForge job or report up to 16 MB.";
+const results = [];
+
+// Same minimal DOM stand-in as verification/studio.cjs.
+const elements = {};
+const document = {
+  querySelector(selector) {
+    return elements[selector] ??= {
+      replaceChildren(fragment) {
+        if (selector === "tbody") this.rows = fragment.rows;
+        else this.children = fragment.rows;
+      }
+    };
+  },
+  createDocumentFragment() { return {rows: [], append(row) { this.rows.push(row); }}; },
+  createElement() {
+    return {cells: [], insertCell() { const cell = {}; this.cells.push(cell); return cell; }};
+  }
+};
+const html = fs.readFileSync(path.join(root, "studio", "index.html"), "utf8");
+vm.runInNewContext(html.split("<script>")[1].split("</script>")[0], {document});
+
+async function loadText(text) {
+  elements.input.files = [{size: Buffer.byteLength(text), text: async () => text}];
+  await elements.input.onchange();
+  return {
+    status: elements["[role=status]"].textContent,
+    lines: elements.pre.hidden ? [] : elements.pre.textContent.split("\n"),
+    rows: elements.section.hidden ? [] : (elements.tbody.rows || [])
+  };
+}
+
+const ws = fs.mkdtempSync(path.join(os.tmpdir(), "soulforge-live-"));
+const workspace = path.join(ws, "ws");
+function cli(args, env) {
+  const r = spawnSync(bin, args, {cwd: ws, encoding: "utf8", env: env || process.env});
+  return {code: r.status, out: r.stdout, err: r.stderr};
+}
+function ok(args, env) {
+  const r = cli(args, env);
+  assert.equal(r.code, 0, args.join(" ") + " failed: " + r.err);
+  return r.out;
+}
+function sha(file) { return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex"); }
+async function step(name, fn) {
+  await fn();
+  results.push("PASS " + name);
+}
+function wsArgs(...rest) { return [...rest, "--workspace", workspace]; }
+
+async function main() {
+  ok(["init", workspace]);
+  ok(wsArgs("import", "greet", greeting));
+  const source = path.join(workspace, "projects", "job-greet", "source.py");
+
+  await step("imported status", async () => {
+    const v = await loadText(ok(wsArgs("status", "greet", "--json")));
+    assert.equal(v.status, "greet / imported (rev 1)");
+    assert.ok(v.lines.includes("Active action  none"));
+  });
+  await step("imported recovery-plan", async () => {
+    const v = await loadText(ok(wsArgs("recovery-plan", "greet")));
+    assert.equal(v.status, "greet / recovery plan / no_issue_observed");
+    assert.ok(v.lines.some(l => l.includes("authority: none")));
+  });
+
+  ok(wsArgs("analyze", "greet"));
+  await step("analyzed status", async () => {
+    const v = await loadText(ok(wsArgs("status", "greet", "--json")));
+    assert.equal(v.status, "greet / analyzed (rev 3)");
+  });
+  await step("analysis artifact", async () => {
+    const v = await loadText(fs.readFileSync(path.join(workspace, "artifacts", "job-greet", "analysis.json"), "utf8"));
+    assert.equal(v.status, "greet / 1 entries");
+    assert.equal(v.rows[0].cells[2].textContent, "greet");
+  });
+  await step("IR", async () => {
+    const v = await loadText(ok(wsArgs("ir", "greet")));
+    assert.equal(v.status, "greet / IR / 1 symbols");
+  });
+  await step("events after analyze", async () => {
+    const v = await loadText(ok(wsArgs("events", "greet")));
+    assert.equal(v.status, "greet / 3 events");
+  });
+
+  ok(wsArgs("draft", "greet"));
+  await step("drafted status", async () => {
+    const v = await loadText(ok(wsArgs("status", "greet", "--json")));
+    assert.equal(v.status, "greet / drafted (rev 5)");
+  });
+  await step("draft contract", async () => {
+    const v = await loadText(fs.readFileSync(path.join(workspace, "artifacts", "job-greet", "draft", "contract.json"), "utf8"));
+    assert.equal(v.status, "Draft contract / Review before approving");
+    assert.ok(v.lines.includes("\"Hello, SoulForge!\\n\""));
+  });
+  await step("attempt-plan", async () => {
+    const v = await loadText(ok(wsArgs("attempt-plan", "greet", "--action", "analyze", "--max-attempts", "3")));
+    assert.equal(v.status, "greet / attempt plan / analyze (rev 5)");
+  });
+  await step("review-plan", async () => {
+    const v = await loadText(ok(wsArgs("review-plan", "greet")));
+    assert.equal(v.status, "greet / review plan / drafted (rev 5)");
+    assert.ok(v.lines.some(l => l.includes("not approval")));
+  });
+
+  // Inventory v2 producer (Python worker) + native provisional inspection.
+  const py = process.platform === "win32" ? ["py", ["-3.13", "-I"]] : ["python3", ["-I"]];
+  const inv = spawnSync(py[0], [...py[1], path.join(root, "intelligence", "worker.py"), "inventory", "greet",
+    "--workspace", workspace], {cwd: ws, encoding: "utf8"});
+  assert.equal(inv.status, 0, "worker inventory failed: " + inv.stderr);
+  await step("inventory v2 inspection (provisional)", async () => {
+    const v = await loadText(ok(wsArgs("inspect-inventory-v2", "greet")));
+    assert.equal(v.status, "greet / inventory v2 (provisional, rev 5)");
+    assert.ok(v.lines.includes("PROVISIONAL: inventory v2 contract not approved; authority: none"));
+  });
+  await step("raw inventory v2 still rejected", async () => {
+    const v = await loadText(fs.readFileSync(path.join(workspace, "artifacts", "job-greet", "inventory.json"), "utf8"));
+    assert.equal(v.status, INVALID);
+  });
+
+  // Approval gate: verify/export must refuse without --approve.
+  await step("verify refuses without --approve", async () => {
+    assert.notEqual(cli(wsArgs("verify", "greet")).code, 0);
+  });
+  await step("export refuses without --approve", async () => {
+    assert.notEqual(cli(wsArgs("export", "greet")).code, 0);
+  });
+
+  if (process.env.SOULFORGE_CONTAINER_TEST === "1") {
+    const report = ok(wsArgs("verify", "greet", "--approve"));
+    await step("Docker verify (approved)", async () => {
+      const v = await loadText(report);
+      assert.equal(v.status, "Recorded verification result / Passed");
+      assert.equal(JSON.parse(report).stdout_sha256, HELLO_SHA);
+      assert.equal((await loadText(ok(wsArgs("status", "greet", "--json")))).status, "greet / verified (rev 7)");
+    });
+    ok(wsArgs("export", "greet", "--approve"));
+    await step("export (approved)", async () => {
+      const zip = path.join(workspace, "artifacts", "job-greet", "verified.zip");
+      assert.ok(fs.statSync(zip).size > 0);
+      assert.equal((await loadText(ok(wsArgs("status", "greet", "--json")))).status, "greet / exported (rev 9)");
+      assert.equal((await loadText(ok(wsArgs("events", "greet")))).status, "greet / 9 events");
+      results.push("INFO verified.zip sha256 " + sha(zip));
+    });
+  } else {
+    results.push("SKIP Docker verify/export (set SOULFORGE_CONTAINER_TEST=1)");
+  }
+
+  await step("original source bytes unchanged", async () => {
+    assert.equal(sha(source), GREETING_SHA);
+  });
+
+  // Crash during analyze: committed state must stay imported, lock retained,
+  // and a reported "completed" outcome must not be shown as committed.
+  if (process.platform === "win32") {
+    results.push("SKIP crash during analyze (POSIX stub and SIGKILL only)");
+  } else {
+    ok(wsArgs("import", "crash", greeting));
+    const stub = path.join(ws, "stub");
+    fs.mkdirSync(stub);
+    fs.writeFileSync(path.join(stub, "python3"), "#!/bin/sh\nexec sleep 60\n", {mode: 0o755});
+    const lock = path.join(workspace, "projects", "job-crash", ".soulforge", "lock");
+    const child = spawn(bin, wsArgs("analyze", "crash"), {
+      cwd: ws, stdio: "ignore", detached: true,
+      env: {...process.env, PATH: stub + path.delimiter + process.env.PATH}
+    });
+    const deadline = Date.now() + 10000;
+    while (!fs.existsSync(lock) && Date.now() < deadline) await new Promise(r => setTimeout(r, 50));
+    await new Promise(r => setTimeout(r, 300));
+    process.kill(-child.pid, "SIGKILL"); // whole group: CLI and stub worker
+    await new Promise(r => child.once("exit", r));
+    await step("crash: lock retained and committed state unchanged", async () => {
+      assert.ok(fs.existsSync(lock));
+      const v = await loadText(ok(wsArgs("status", "crash", "--json")));
+      assert.equal(v.status, "crash / imported (rev 2)");
+      assert.ok(v.lines.includes("Active action  analyze"));
+    });
+    await step("crash: recovery-plan asks for lock review", async () => {
+      const v = await loadText(ok(wsArgs("recovery-plan", "crash")));
+      assert.equal(v.status, "crash / recovery plan / review_lock");
+    });
+    await step("crash: second writer refused while locked", async () => {
+      const r = cli(wsArgs("analyze", "crash"));
+      assert.notEqual(r.code, 0);
+      assert.match(r.err, /locked/);
+    });
+    const handoff = JSON.parse(fs.readFileSync(path.join(root, "schemas", "worker-outcome-handoff.json"), "utf8"));
+    handoff.job_id = "crash";
+    const report = path.join(ws, "handoff-crash.json");
+    fs.writeFileSync(report, JSON.stringify(handoff));
+    await step("crash: reported completion kept distinct from committed state", async () => {
+      const v = await loadText(ok(wsArgs("inspect-worker-outcome", "crash", report,
+        "--revision", "2", "--run-id", RUN, "--action", "analyze")));
+      assert.equal(v.status, "crash / worker outcome / candidate reported; verification pending");
+      assert.ok(v.lines.includes("Job state (committed)  imported (rev 2)"));
+      assert.doesNotMatch(v.lines.join("\n"), /\bverified\b|\bapproved\b/i);
+    });
+    await step("crash: wrong run ID rejected by core", async () => {
+      assert.notEqual(cli(wsArgs("inspect-worker-outcome", "crash", report,
+        "--revision", "2", "--run-id", RUN.slice(0, -1) + "1", "--action", "analyze")).code, 0);
+    });
+    await step("crash: source bytes unchanged", async () => {
+      assert.equal(sha(path.join(workspace, "projects", "job-crash", "source.py")), GREETING_SHA);
+    });
+  }
+
+  // Bounded static retry: a real no-child spawn failure (worker not on PATH),
+  // reviewed retries up to the fixed three-start budget, then a safe stop.
+  const empty = path.join(ws, "empty-path");
+  fs.mkdirSync(empty);
+  const noWorker = {...process.env, PATH: empty};
+  const rev = (job) => JSON.parse(ok(wsArgs("status", job, "--json"))).revision;
+  const retry = (job, revision, digest, env) => cli(wsArgs("retry-static", job, "--action", "analyze", "--approve",
+    "--revision", String(revision), "--source-sha256", digest), env);
+  ok(wsArgs("import", "budget", greeting));
+  await step("retry: spawn failure keeps committed state", async () => {
+    const r = cli(wsArgs("analyze", "budget"), noWorker);
+    assert.equal(r.code, 1);
+    assert.match(r.err, /worker_spawn_failed/);
+    assert.equal((await loadText(ok(wsArgs("status", "budget", "--json")))).status, "budget / imported (rev 3)");
+  });
+  await step("retry: two reviewed retries consume the budget", async () => {
+    for (const expected of [5, 7]) {
+      assert.equal(retry("budget", rev("budget"), GREETING_SHA, noWorker).code, 1);
+      assert.equal(rev("budget"), expected);
+    }
+  });
+  await step("retry: exhausted budget refuses even with a working worker", async () => {
+    const r = retry("budget", rev("budget"), GREETING_SHA);
+    assert.equal(r.code, 1);
+    assert.match(r.err, /budget exhausted/);
+    const v = await loadText(ok(wsArgs("status", "budget", "--json")));
+    assert.equal(v.status, "budget / imported (rev 7)");
+  });
+  await step("retry: Studio shows exhausted attempt budget", async () => {
+    const v = await loadText(ok(wsArgs("attempt-plan", "budget", "--action", "analyze", "--max-attempts", "3")));
+    assert.equal(v.status, "budget / attempt plan / analyze (rev 7)");
+    for (const line of ["Started  3", "Failed  3", "Remaining  0", "Exhausted  true"]) assert.ok(v.lines.includes(line), line);
+  });
+  ok(wsArgs("import", "recover", greeting));
+  assert.equal(cli(wsArgs("analyze", "recover"), noWorker).code, 1);
+  await step("retry: stale revision and wrong digest rejected", async () => {
+    const current = rev("recover");
+    assert.match(retry("recover", current - 1, GREETING_SHA).err, /differs from current job/);
+    assert.match(retry("recover", current, "1" + GREETING_SHA.slice(1)).err, /differs from current job/);
+  });
+  await step("retry: reviewed retry commits normally", async () => {
+    assert.equal(retry("recover", rev("recover"), GREETING_SHA).code, 0);
+    assert.equal((await loadText(ok(wsArgs("status", "recover", "--json")))).status, "recover / analyzed (rev 5)");
+    for (const job of ["budget", "recover"]) {
+      assert.equal(sha(path.join(workspace, "projects", "job-" + job, "source.py")), GREETING_SHA);
+    }
+  });
+
+  // Changed input: core fails closed with no JSON; Studio must not show a job.
+  fs.appendFileSync(source, "# changed\n");
+  await step("changed source: CLI fails closed, Studio shows no job", async () => {
+    const r = cli(wsArgs("status", "greet", "--json"));
+    assert.equal(r.code, 1);
+    assert.match(r.err, /source changed/);
+    assert.equal((await loadText(r.out)).status, INVALID);
+  });
+}
+
+main().then(() => {
+  console.log(results.join("\n"));
+  console.log("Studio live CLI consumer checks passed (" + results.filter(r => r.startsWith("PASS")).length + " passed)");
+  fs.rmSync(ws, {recursive: true, force: true});
+}, (error) => {
+  console.log(results.join("\n"));
+  console.error("FAIL", error.message);
+  console.error("workspace kept at " + ws);
+  process.exit(1);
+});
