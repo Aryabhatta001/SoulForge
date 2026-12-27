@@ -95,6 +95,17 @@ enum Action {
     },
     /// Report unfinished work and uncommitted output without modifying the job
     RecoveryPlan(Job),
+    /// Inspect a revision-bound cancellation request for a contained static action
+    StaticCancelPlan(Job),
+    /// Request cancellation; only the owning contained supervisor can act
+    CancelStatic {
+        #[command(flatten)]
+        job: Job,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        request_sha256: String,
+    },
     /// Inspect bounded static retry eligibility without starting a worker
     RetryStaticPlan {
         #[command(flatten)]
@@ -508,7 +519,7 @@ fn execute_started_worker(
 ) -> Result<ExitCode, String> {
     let output = finish_worker(
         action,
-        worker_output(action, job, approve),
+        worker_output(action, job, approve, writer),
         |stdout| writer.complete(action, stdout),
         |message| writer.fail(action, message),
     )?;
@@ -540,6 +551,7 @@ fn worker_output(
     action: JobAction,
     job: &Job,
     approve: bool,
+    _writer: &JobWriter,
 ) -> Result<WorkerOutput, WorkerFailure> {
     #[cfg(windows)]
     if matches!(action, JobAction::Analyze | JobAction::Draft) && containment_requested() {
@@ -564,7 +576,12 @@ fn worker_output(
             } else {
                 "draft"
             });
-        return worker_result::spawn_contained_static_worker(&mut helper);
+        let ticket = _writer
+            .prepare_static_cancel()
+            .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+        return worker_result::spawn_contained_static_worker(&mut helper, || {
+            ticket.acknowledge_request()
+        });
     }
     let mut cmd = build_worker_command(action, job, approve)?;
     match action {
@@ -859,6 +876,17 @@ fn run_cli() -> ExitCode {
                 "{}",
                 serde_json::to_string_pretty(&plan).map_err(|error| error.to_string())?
             );
+            Ok(())
+        }),
+        Action::StaticCancelPlan(job) => inspect(&job, |store| {
+            let plan = store.static_cancel_plan().map_err(|error| error.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::CancelStatic { job, approve, request_sha256 } => inspect(&job, |store| {
+            let receipt = store.request_static_cancel(approve, &request_sha256)
+                .map_err(|error| error.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&receipt).map_err(|e| e.to_string())?);
             Ok(())
         }),
         Action::RetryStaticPlan { job, action } => inspect(&job, |store| {

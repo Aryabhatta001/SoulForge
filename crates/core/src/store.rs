@@ -39,6 +39,8 @@ pub use inventory_v2::InventoryV2Inspection;
 mod recovery;
 mod resource;
 pub use resource::ResourceReport;
+mod static_cancel;
+pub use static_cancel::{StaticCancelPlan, StaticCancelTicket};
 mod static_retry;
 pub use static_retry::{RetryDisposition, STATIC_WORKER_MAX_STARTS, StaticRetryPlan};
 mod review;

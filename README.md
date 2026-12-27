@@ -341,3 +341,7 @@ The separately approved [calibrated 20-pair memory retest](docs/native-greeting-
 ### General tracked CLI differential verification
 
 For supported unverified zero-dependency translator drafts, review `differential-plan JOB` and invoke `verify JOB --approve --differential-sha256 SHA`. Review `differential-export-plan JOB` before `export JOB --approve --differential-sha256 SHA`; recheck with the corresponding status command. Both original Python and Rust must match the reviewed output in fixed pinned offline sandboxes. See [differential CLI workflow](docs/differential-cli.md). Existing legacy and exact greeting routes are preserved.
+
+### Contained static cancellation (development)
+
+For an opt-in Windows contained Analyze/Draft run, review `static-cancel-plan JOB` and use `cancel-static JOB --approve --request-sha256 SHA`. This requests cancellation only from the owning supervisor; its observed acknowledgement is not proof of termination. See [static cancellation](docs/static-cancel.md) for fresh recovery and limitations.

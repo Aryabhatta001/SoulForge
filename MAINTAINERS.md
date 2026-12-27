@@ -82,3 +82,5 @@ Akshay owns the [native handoff manifest and explicit native Verify/Export routi
 Akshay owns the exact calibrated greeting benchmark tooling and raw evidence; generalized process-tree resource metrics and independent Studio verification remain shared work.
 
 Akshay owns [digest-approved differential verification and export](docs/differential-cli.md) for tracked supported translator drafts. Rudraraj owns general translator/repair support; Rehan owns consumer and shared verification review. The legacy journal/Studio contract is unchanged pending agreement.
+
+Akshay owns the [contained static cancellation request](docs/static-cancel.md) and local fresh-recovery boundary; authenticated shared termination/resume contracts and Studio integration remain joint with Rudraraj and Rehan.

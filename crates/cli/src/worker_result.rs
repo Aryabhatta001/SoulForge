@@ -54,6 +54,9 @@ pub(super) enum WorkerFailure {
     StaticTimeout {
         direct_child_reaped: bool,
     },
+    StaticCancelled {
+        direct_child_reaped: bool,
+    },
     CaptureLimit {
         stdout_bytes: u64,
         stderr_bytes: u64,
@@ -103,6 +106,12 @@ impl fmt::Display for WorkerFailure {
             } => write!(
                 f,
                 "[worker_static_timeout] Static worker deadline exceeded (direct child reaped: {direct_child_reaped}); descendants and residual artifacts unproven; do not retry"
+            ),
+            Self::StaticCancelled {
+                direct_child_reaped,
+            } => write!(
+                f,
+                "[worker_static_cancel_requested] Contained static cancellation observed (direct child reaped: {direct_child_reaped}); descendants and residual artifacts unproven; do not retry"
             ),
             Self::CaptureLimit {
                 stdout_bytes,
@@ -278,7 +287,7 @@ fn spawn_static_with_deadline(
         .map_err(|error| WorkerFailure::Spawn(error.kind()))?;
     let deadline = Instant::now() + timeout;
     // Install the ownership guard before any fallible post-spawn operation.
-    collect_static_child(StaticChild::new(child), deadline)
+    collect_static_child(StaticChild::new(child), deadline, || Ok(false))
 }
 
 #[cfg(windows)]
@@ -292,6 +301,7 @@ pub(super) const STATIC_GATE: &[u8] = b"SOULFORGE-STATIC-GATE-v1\n";
 #[cfg(windows)]
 pub(super) fn spawn_contained_static_worker(
     cmd: &mut Command,
+    mut cancelled: impl FnMut() -> io::Result<bool>,
 ) -> Result<WorkerOutput, WorkerFailure> {
     use std::{io::Write, os::windows::io::AsRawHandle};
     let mut limits = win32job::ExtendedLimitInfo::new();
@@ -314,6 +324,11 @@ pub(super) fn spawn_contained_static_worker(
             direct_child_reaped: child.stop_and_reap(),
         });
     }
+    if cancelled().map_err(|error| WorkerFailure::Wait(error.kind()))? {
+        return Err(WorkerFailure::StaticCancelled {
+            direct_child_reaped: child.stop_and_reap(),
+        });
+    }
     let mut gate = child
         .child
         .stdin
@@ -322,12 +337,13 @@ pub(super) fn spawn_contained_static_worker(
     gate.write_all(STATIC_GATE)
         .map_err(|error| WorkerFailure::Wait(error.kind()))?;
     drop(gate);
-    collect_static_child(child, deadline)
+    collect_static_child(child, deadline, cancelled)
 }
 
 fn collect_static_child(
     mut child: StaticChild,
     deadline: Instant,
+    mut cancelled: impl FnMut() -> io::Result<bool>,
 ) -> Result<WorkerOutput, WorkerFailure> {
     let stdout = child
         .child
@@ -349,6 +365,11 @@ fn collect_static_child(
         .map_err(|error| WorkerFailure::Wait(error.kind()))?;
     let mut status = None;
     loop {
+        if cancelled().map_err(|error| WorkerFailure::Wait(error.kind()))? {
+            return Err(WorkerFailure::StaticCancelled {
+                direct_child_reaped: child.stop_and_reap(),
+            });
+        }
         if !before_static_deadline(Instant::now(), deadline) {
             let direct_child_reaped = status.is_some() || child.stop_and_reap();
             return Err(WorkerFailure::StaticTimeout {
@@ -381,6 +402,11 @@ fn collect_static_child(
         .join()
         .map_err(|_| WorkerFailure::Wait(io::ErrorKind::Other))?
         .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+    if cancelled().map_err(|error| WorkerFailure::Wait(error.kind()))? {
+        return Err(WorkerFailure::StaticCancelled {
+            direct_child_reaped: child.stop_and_reap(),
+        });
+    }
     // Even joining already-finished readers can be delayed by scheduling.
     if !before_static_deadline(Instant::now(), deadline) {
         return Err(WorkerFailure::StaticTimeout {
@@ -452,7 +478,9 @@ pub(super) fn finish_worker(
             let message = failure.to_string();
             if matches!(
                 failure,
-                WorkerFailure::Wait(_) | WorkerFailure::StaticTimeout { .. }
+                WorkerFailure::Wait(_)
+                    | WorkerFailure::StaticTimeout { .. }
+                    | WorkerFailure::StaticCancelled { .. }
             ) {
                 // An owned child was spawned but terminal state is unknown.
                 // Preserve the unfinished journal start; do not record a false terminal
@@ -556,6 +584,22 @@ mod tests {
                 )
                 .unwrap();
             }
+            #[cfg(windows)]
+            Ok("contained-cancel-gate") => {
+                let mut gate = Vec::new();
+                io::stdin().read_to_end(&mut gate).unwrap();
+                assert_eq!(gate, STATIC_GATE);
+                let mut leaf = Command::new(std::env::current_exe().unwrap())
+                    .args([
+                        "--exact",
+                        "worker_result::tests::owned_capture_fixture_child",
+                        "--nocapture",
+                    ])
+                    .env("SOULFORGE_CAPTURE_TEST_CHILD", "guard-ready")
+                    .spawn()
+                    .unwrap();
+                assert!(leaf.wait().unwrap().success());
+            }
             Ok("sleep") => {
                 thread::sleep(Duration::from_secs(30));
             }
@@ -648,6 +692,82 @@ mod tests {
             !finished.exists(),
             "owned child survived early-exit cleanup"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn contained_cancel_request_stops_owned_fixture_and_preserves_unfinished_journal() {
+        let folder = tempfile::tempdir().unwrap();
+        let workspace = folder.path().join("workspace");
+        init_workspace(&workspace).unwrap();
+        let input = folder.path().join("fixture.py");
+        std::fs::write(&input, b"print('not executed')\n").unwrap();
+        let store = JobStore::import(&workspace, "demo", &input).unwrap();
+        let writer = store.writer().unwrap();
+        writer.start_worker_action(JobAction::Analyze).unwrap();
+        let ticket = writer.prepare_static_cancel().unwrap();
+        let plan = store.static_cancel_plan().unwrap();
+        let events = store.events().unwrap();
+        let ready = folder.path().join("leaf-ready");
+        let finished = folder.path().join("leaf-finished");
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args([
+            "--exact",
+            "worker_result::tests::owned_capture_fixture_child",
+            "--nocapture",
+        ])
+        .env("SOULFORGE_CAPTURE_TEST_CHILD", "contained-cancel-gate")
+        .env("SOULFORGE_CAPTURE_TEST_MARKER", &ready)
+        .env("SOULFORGE_CAPTURE_TEST_FINISHED", &finished);
+        let result = spawn_contained_static_worker(&mut cmd, || {
+            if ready.is_file() {
+                store.request_static_cancel(true, &plan.approval_sha256)?;
+            }
+            ticket.acknowledge_request()
+        });
+        assert!(ready.exists(), "contained leaf actually started");
+        assert!(matches!(
+            result,
+            Err(WorkerFailure::StaticCancelled {
+                direct_child_reaped: true
+            })
+        ));
+        let refusal = finish_worker(
+            JobAction::Analyze,
+            result,
+            |_| panic!("cancellation may not promote output"),
+            |_| panic!("unproven descendants may not record a terminal event"),
+        )
+        .unwrap_err();
+        assert!(refusal.contains("worker_static_cancel_requested"));
+        assert_eq!(store.events().unwrap(), events);
+        assert!(store.static_cancel_plan().unwrap().request_observed);
+        assert!(store.static_cancel_plan().unwrap().supervisor_acknowledged);
+        assert!(!store.static_cancel_plan().unwrap().termination_proven);
+        drop(writer);
+        assert!(!store.static_cancel_plan().unwrap().lock_observed);
+        assert!(
+            store
+                .writer()
+                .unwrap()
+                .start_worker_action(JobAction::Analyze)
+                .is_err()
+        );
+        thread::sleep(Duration::from_millis(2300));
+        assert!(!finished.exists(), "owned test leaf survived cancellation");
+        // This fixture demonstrates a contained leaf stopped; it does not prove
+        // arbitrary process trees or authorize same-job resume.
+        let recovered = JobStore::recover_fresh(
+            &workspace,
+            "demo",
+            "recovered",
+            true,
+            plan.revision,
+            &plan.source_sha256,
+        )
+        .unwrap();
+        assert_eq!(recovered.new_job_id, "recovered");
+        assert_eq!(store.events().unwrap(), events);
     }
 
     #[test]

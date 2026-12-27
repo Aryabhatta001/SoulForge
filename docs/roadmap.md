@@ -339,3 +339,5 @@ The explicit native Verify/Export entry points and [integrated native handoff ma
 The exact [calibrated RSS retest](native-greeting-memory-2026-12-27.md) supplies nonzero measured per-child peak RSS and launch-to-exit timings for the fixed greeting. General private-byte/tree profiling and OS cold-cache comparison remain open.
 
 The [differential CLI workflow](differential-cli.md) generalizes the fixed greeting verification path to digest-approved, existing zero-dependency translator drafts. It remains a separate native evidence protocol until shared worker/Studio state and acceptance contracts are agreed.
+
+The [contained Windows static cancellation request](static-cancel.md) is a partial v0.1.1 milestone: explicit digest approval, owning-supervisor acknowledgement, preserved unfinished journal, and a fresh recovery fixture. Full process-tree termination receipt, general cancellation and same-job resume remain open.
