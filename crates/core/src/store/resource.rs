@@ -345,3 +345,126 @@ impl JobStore {
         Ok(result)
     }
 }
+
+#[derive(Debug, Serialize)]
+struct PairedDelta {
+    count: usize,
+    candidate_lower: usize,
+    equal: usize,
+    candidate_higher: usize,
+    min: i64,
+    median: f64,
+    max: i64,
+}
+fn paired_delta(pairs: &[&Pair], metric: fn(&Run) -> u64) -> PairedDelta {
+    // All resource dimensions are bounded by v1 validation, well within i64.
+    let mut values: Vec<i64> = pairs
+        .iter()
+        .map(|p| metric(&p.candidate) as i64 - metric(&p.original) as i64)
+        .collect();
+    values.sort_unstable();
+    let n = values.len();
+    let median = if n.is_multiple_of(2) {
+        (values[n / 2 - 1] as f64 + values[n / 2] as f64) / 2.0
+    } else {
+        values[n / 2] as f64
+    };
+    PairedDelta {
+        count: n,
+        candidate_lower: values.iter().filter(|&&v| v < 0).count(),
+        equal: values.iter().filter(|&&v| v == 0).count(),
+        candidate_higher: values.iter().filter(|&&v| v > 0).count(),
+        min: values[0],
+        median,
+        max: values[n - 1],
+    }
+}
+#[derive(Debug, Serialize)]
+struct PairedMode {
+    mode: Mode,
+    original_candidate_run_ids: Vec<[String; 2]>,
+    startup_ms: PairedDelta,
+    footprint_bytes: PairedDelta,
+    peak_private_bytes: PairedDelta,
+    peak_working_set_bytes: PairedDelta,
+    sampled_cpu_ms: PairedDelta,
+    peak_process_count: PairedDelta,
+}
+#[derive(Debug, Serialize)]
+pub struct ResourcePairComparison {
+    version: &'static str,
+    kind: &'static str,
+    authority: &'static str,
+    job_id: String,
+    revision: u64,
+    evidence_sha256: String,
+    source_sha256: String,
+    rust_sha256: String,
+    stdout_sha256: String,
+    workload_sha256: String,
+    environment_sha256: String,
+    modes: Vec<PairedMode>,
+    qualification: &'static str,
+}
+impl JobStore {
+    /// Compare existing validated v1 pairs, preserving paired signed differences.
+    /// Does not change the v1 resource report, run programs or attest provenance.
+    pub fn resource_pair_comparison(&self, path: &Path) -> io::Result<ResourcePairComparison> {
+        let project = self.project()?;
+        let bytes = read_file(path, MAX_BYTES)?;
+        let checked = report(&project, &bytes)?;
+        let raw: Raw = serde_json::from_slice(&bytes).map_err(invalid)?;
+        let mut modes = Vec::new();
+        for mode in [Mode::Warm, Mode::Cold] {
+            let pairs = raw
+                .pairs
+                .iter()
+                .filter(|p| p.mode == mode)
+                .collect::<Vec<_>>();
+            let delta = |metric: fn(&Run) -> u64| paired_delta(&pairs, metric);
+            modes.push(PairedMode {
+                mode,
+                original_candidate_run_ids: pairs
+                    .iter()
+                    .map(|p| [p.original.run_id.clone(), p.candidate.run_id.clone()])
+                    .collect(),
+                startup_ms: delta(|r| r.startup_ms),
+                footprint_bytes: delta(|r| r.footprint_bytes),
+                peak_private_bytes: delta(|r| {
+                    r.samples.iter().map(|s| s.private_bytes).max().unwrap()
+                }),
+                peak_working_set_bytes: delta(|r| {
+                    r.samples.iter().map(|s| s.working_set_bytes).max().unwrap()
+                }),
+                sampled_cpu_ms: delta(|r| r.samples.last().unwrap().cpu_ms),
+                peak_process_count: delta(|r| {
+                    r.samples
+                        .iter()
+                        .map(|s| u64::from(s.process_count))
+                        .max()
+                        .unwrap()
+                }),
+            });
+        }
+        if self.project()? != project || read_file(path, MAX_BYTES)? != bytes {
+            return Err(invalid(
+                "resource evidence or job changed during comparison",
+            ));
+        }
+        Ok(ResourcePairComparison {
+            version: "1",
+            kind: "resource_pair_comparison",
+            authority: "none",
+            job_id: project.id,
+            revision: project.revision,
+            evidence_sha256: checked.evidence_sha256,
+            source_sha256: raw.source_sha256,
+            rust_sha256: raw.rust_sha256,
+            stdout_sha256: raw.stdout_sha256,
+            environment_sha256: raw.environment_sha256,
+            workload_sha256: raw.workload_sha256,
+            modes,
+            qualification: "Signed candidate-minus-original differences from supplied paired v1 samples; modes kept separate. Sampled peaks and CPU are not continuous measurements. Pairing, context and provenance are not attested; no significance, optimization or release claim.",
+        })
+    }
+}

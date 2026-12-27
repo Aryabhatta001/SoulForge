@@ -235,6 +235,37 @@ fn resource_evidence_pairs_bind_and_preserve_job_while_recording_exact_raw_bytes
         report["modes"][1]["candidate"]["peak_process_count"]["median"],
         2.0
     );
+    let compared = call(&["resource-compare", "demo", "resources.json"]);
+    assert!(compared.status.success(), "{compared:?}");
+    let compared: Value = serde_json::from_slice(&compared.stdout).unwrap();
+    assert_eq!(compared["authority"], "none");
+    assert_eq!(compared["evidence_sha256"], sha256(&bytes));
+    assert_eq!(compared["modes"][0]["peak_private_bytes"]["median"], -10.0);
+    assert_eq!(
+        compared["modes"][0]["peak_private_bytes"]["candidate_lower"],
+        3
+    );
+    assert_eq!(compared["modes"][1]["startup_ms"]["equal"], 3);
+    assert_eq!(
+        compared["modes"][0]["original_candidate_run_ids"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    let mut varied = raw.clone();
+    varied["pairs"][0]["candidate"]["samples"][1]["private_bytes"] = json!(120);
+    varied["pairs"][1]["candidate"]["samples"][1]["private_bytes"] = json!(101);
+    fs::write(&path, serde_json::to_vec(&varied).unwrap()).unwrap();
+    let compared = call(&["resource-compare", "demo", "resources.json"]);
+    assert!(compared.status.success(), "{compared:?}");
+    let compared: Value = serde_json::from_slice(&compared.stdout).unwrap();
+    assert_eq!(
+        compared["modes"][0]["peak_private_bytes"],
+        json!({"count":3,"candidate_lower":1,"equal":1,"candidate_higher":1,"min":-10,"median":0.0,"max":20})
+    );
+    assert_eq!(compared["modes"][1]["peak_private_bytes"]["median"], -10.0);
+    fs::write(&path, &bytes).unwrap();
     let digest = sha256(&bytes);
     let args = [
         "record-resource",
@@ -262,6 +293,11 @@ fn resource_evidence_pairs_bind_and_preserve_job_while_recording_exact_raw_bytes
     fs::write(&path, serde_json::to_vec(&other).unwrap()).unwrap();
     assert!(
         !call(&["resource-report", "demo", "resources.json"])
+            .status
+            .success()
+    );
+    assert!(
+        !call(&["resource-compare", "demo", "resources.json"])
             .status
             .success()
     );

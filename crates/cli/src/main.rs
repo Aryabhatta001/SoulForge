@@ -257,6 +257,12 @@ enum Action {
         job: Job,
         evidence: PathBuf,
     },
+    /// Compare signed differences within validated resource pairs
+    ResourceCompare {
+        #[command(flatten)]
+        job: Job,
+        evidence: PathBuf,
+    },
     /// Record explicitly reviewed exact resource evidence immutably
     RecordResource {
         #[command(flatten)]
@@ -993,6 +999,11 @@ fn run_cli() -> ExitCode {
                 "{}",
                 serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
             );
+            Ok(())
+        }),
+        Action::ResourceCompare { job, evidence } => inspect(&job, |store| {
+            let result = store.resource_pair_comparison(&evidence).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
             Ok(())
         }),
         Action::RecordResource {
