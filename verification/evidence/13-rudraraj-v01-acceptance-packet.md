@@ -3,7 +3,7 @@
 - **Date:** 2026-12-27
 - **Commit:** `f40d5ac` (`main`)
 - **Python runtime:** `Python 3.13.17`
-- **Status:** Evidence prepared for the joint v0.1 review. **HOLD** until Docker-backed `swap_args.py` `verify`/`export` is re-run with Docker Desktop running, Rudraraj personally confirms license/authorship, and Akshay/Rehan record joint acceptance.
+- **Status:** All technical checks complete on `f40d5ac` (including live Docker `verify`/`export` on `swap_args.py`). **HOLD** solely pending Rudraraj's personal license/authorship confirmation and Akshay/Rehan joint v0.1 acceptance.
 
 ## 1. Inventory-v2 producer contract (`docs/inventory-v2-inspection.md`)
 
@@ -24,11 +24,27 @@
   - Resulting state on `kw-v01`: `state: "analyzed"`, `active_action: null`, `draft/` directory exists: `False` (fail-closed, no raw worker stream leaked).
 - Offline workflow bridge (`intelligence/workflow.py`) connects `inventory.py`, `translate.py`, `repair.py`, and optional `providers.Provider` without mutating input bytes (`verification/test_workflow.py` passes).
 
-## 3. Live `verify`/`export` check on `swap_args.py` (Docker status)
+## 3. Live `verify`/`export` check on `swap_args.py` (PASSED)
 
-- On this exact run (2026-12-27), `verify` and `export` exited `1` (`stderr: 254 bytes`) and left `swap-v01` safely in `state: "drafted"` (`revision: 9`, `stdout_sha256: null`).
-- Cause verified directly with `docker info --format "{{.ServerVersion}}"`: Docker Desktop daemon is **not currently running** (`open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.`).
-- **Action needed when Docker Desktop is started:** re-run `verify swap-v01 --approve` and `export swap-v01 --approve` on `swap_args.py` to capture the live dual-runtime `verified.zip` checksums. (Previously, live Docker `test_pipeline.py` 13/13 and `test_cli.py` 10/10 passed on 2026-12-26 in `12-rudraraj-live-docker-verified.md`.)
+Run by Rudraraj on 2026-12-27 with Docker Desktop running (`target/debug/soulforge.exe` on `f40d5ac`, `init` → `import` → `analyze` → `draft` → `verify --approve` → `export --approve` → `status --json`):
+
+- **Result:** `state: "exported"`, `revision: 9`, `active_action: null`, `last_error: null`.
+- **Verification report:**
+  - `status`: `"passed"`
+  - `images`: `["python:3.13-slim", "rust:1.90-slim"]`
+  - `source_sha256`: `ed1669d6d7bf788ccc610547a6a9d51643a7c214935e84a9494cb21d83d4b76c` (`113` bytes)
+  - `rust_sha256`: `dd170dce49c66c6ba0113cb281a947994b61b7589434cd32e059e589e4e5ef78` (`217` bytes)
+  - `stdout_sha256`: `6cbda5e45146fe866c0868e7dedfd4774ebef638f8144e2563fe19f7d5fd8930`
+  - `python_container_ms`: `475.92`
+  - `rust_build_and_run_container_ms`: `1546.51`
+- **Artifacts:**
+  - `analysis.json`: `412` bytes, `0c324e944772f02b8987522423d2db1cea83c6d0196132278ea98a14f410a7ee`
+  - `draft/src/main.rs`: `217` bytes, `dd170dce49c66c6ba0113cb281a947994b61b7589434cd32e059e589e4e5ef78`
+  - `draft/Cargo.toml`: `98` bytes, `11f5af78758227df6b17bda8dbdf31dbe530d93d82db7017ba1e80face25af8d`
+  - `draft/contract.json`: `360` bytes, `897fba861cc1b2aa9eeafbc6780bbd8f2a6adbdd6556906dd93917cb22101486`
+  - `verified.zip`: `1887` bytes, `55d137828253d89725704afd9e8e1b3acd1ec486354a02100c61902f697e7828`
+
+*(Note: an earlier attempt while Docker Desktop was stopped exited `1` with `stderr: 254 bytes` and left `swap-v01` safely in `state: "drafted"`.)*
 
 ## 4. Authorship & Apache 2.0 confirmation draft (for `@Rudrarajsinh-Rana` sign-off)
 
