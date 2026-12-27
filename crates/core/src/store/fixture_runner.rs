@@ -17,6 +17,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+mod differential;
+
 const IMAGE: &str = "sha256:7fa728f3678acf5980d5db70960cf8491aff9411976789086676bdf0c19db39e";
 const OUTPUT_CAP: usize = 8192;
 const QUALIFICATION: &str = "Exact locked Rust fixture built and matched fixed stdout in local network-none Docker isolation. No v1 verification/export, original Python execution, general parity, signature or release claim.";
@@ -239,6 +241,9 @@ struct Terminal {
     exit_code: i32,
 }
 fn inspect(config: &Path, id: &str, run_id: &str) -> io::Result<Terminal> {
+    inspect_image(config, id, run_id, IMAGE)
+}
+fn inspect_image(config: &Path, id: &str, run_id: &str, image: &str) -> io::Result<Terminal> {
     let fmt = "{{.Id}}|{{index .Config.Labels \"soulforge.fixture.run\"}}|{{.Image}}|{{.State.Running}}|{{.State.Status}}|{{.State.ExitCode}}";
     let out = docker(
         config,
@@ -250,7 +255,7 @@ fn inspect(config: &Path, id: &str, run_id: &str) -> io::Result<Terminal> {
     if parts.len() != 6
         || parts[0] != id
         || parts[1] != run_id
-        || parts[2] != IMAGE
+        || parts[2] != image
         || parts[3] != "false"
         || !matches!(parts[4], "created" | "exited" | "dead")
     {

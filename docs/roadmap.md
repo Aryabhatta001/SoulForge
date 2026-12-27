@@ -337,3 +337,5 @@ The [exact two-attempt native compile repair](native-bounded-repair.md) records 
 The explicit native Verify/Export entry points and [integrated native handoff manifest](native-handoff.md) connect the exact greeting build, binary and fixed repair evidence without changing the v1 worker protocol. General adapter support, negotiated verification state, shared deployment and formal milestone acceptance remain open.
 
 The exact [calibrated RSS retest](native-greeting-memory-2026-12-27.md) supplies nonzero measured per-child peak RSS and launch-to-exit timings for the fixed greeting. General private-byte/tree profiling and OS cold-cache comparison remain open.
+
+The [differential CLI workflow](differential-cli.md) generalizes the fixed greeting verification path to digest-approved, existing zero-dependency translator drafts. It remains a separate native evidence protocol until shared worker/Studio state and acceptance contracts are agreed.

@@ -337,3 +337,7 @@ After exact native binary export, use `native-repair-plan`, `verify-native-repai
 Review the existing native fixture plan and use `verify ID --approve --native-sha256 PLAN_SHA` for the pinned offline native runner. After the exact evidence, binary and bounded-repair steps, review `native-handoff-plan ID --benchmark REPORT.json`; `export ID --approve --native-sha256 MANIFEST_SHA --benchmark REPORT.json` creates a single local 35-file handoff including consistent calibrated benchmark evidence. Recheck with `native-handoff-status ID`. See [native handoff workflow](docs/native-handoff.md). The explicit native path is separate from the unchanged legacy worker and does not promote the v1 job.
 
 The separately approved [calibrated 20-pair memory retest](docs/native-greeting-memory-2026-12-27.md) measured 13.18x median fresh-process startup and 77.96% lower child peak RSS for the exact greeting only; it is not a general performance or cold-cache claim.
+
+### General tracked CLI differential verification
+
+For supported unverified zero-dependency translator drafts, review `differential-plan JOB` and invoke `verify JOB --approve --differential-sha256 SHA`. Review `differential-export-plan JOB` before `export JOB --approve --differential-sha256 SHA`; recheck with the corresponding status command. Both original Python and Rust must match the reviewed output in fixed pinned offline sandboxes. See [differential CLI workflow](docs/differential-cli.md). Existing legacy and exact greeting routes are preserved.

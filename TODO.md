@@ -273,3 +273,5 @@ Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md),
 - [x] Akshay: [calibrated exact greeting memory retest](docs/native-greeting-memory-2026-12-27.md) (20 pairs, all parity checks, real touched-allocation calibration, separated RSS observations). General resource methodology, cold-cache and shared acceptance remain open.
 
 - [x] Akshay: final exact export includes the [calibrated benchmark receipt](docs/native-handoff.md), validates all 20 pairs/medians, and binds 35 files under one explicit human-reviewed digest; actual Release isolated regression passed.
+
+- [x] Akshay: implement generalized digest-approved [differential Verify/Export](docs/differential-cli.md) for supported single-file zero-dependency translator drafts; two independent newly authored sample programs produced matching real Python/Rust output and verified 23-file exports. 264 ordinary test executions passed. The additional explicit Release mismatch test passed: wrong-original and wrong-rust outputs both failed closed without a successful result or export. Shared producer/consumer review and formal v0.1 acceptance remain open.

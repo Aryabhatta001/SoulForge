@@ -46,6 +46,9 @@ struct Review {
     /// Explicit native-only plan (verify) or handoff manifest (export) SHA-256
     #[arg(long)]
     native_sha256: Option<String>,
+    /// Approved differential plan (verify) or export manifest SHA-256
+    #[arg(long, conflicts_with = "native_sha256")]
+    differential_sha256: Option<String>,
     /// Reported exact calibrated RAM benchmark for native export only
     #[arg(long, requires = "native_sha256")]
     benchmark: Option<PathBuf>,
@@ -432,6 +435,14 @@ enum Action {
     },
     /// Reconcile the integrated native handoff and its original receipts
     NativeHandoffStatus(Job),
+    /// Review the pinned differential plan for a tracked zero-dependency CLI draft
+    DifferentialPlan(Job),
+    /// Reconcile a completed native differential run
+    DifferentialStatus(Job),
+    /// Inspect the exact differential export manifest
+    DifferentialExportPlan(Job),
+    /// Recheck a completed differential export against the original evidence
+    DifferentialExportStatus(Job),
     /// Translate supported string programs into a Rust source draft
     Draft(Job),
     /// Show the Python source, the Rust draft and the expected output for reading
@@ -1192,6 +1203,38 @@ fn run_cli() -> ExitCode {
         }),
         Action::NativeHandoffStatus(job) => inspect(&job, |store| {
             let result = store.native_handoff_status().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::DifferentialPlan(job) => inspect(&job, |store| {
+            let result = store.differential_plan().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::DifferentialStatus(job) => inspect(&job, |store| {
+            let result = store.differential_status().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::DifferentialExportPlan(job) => inspect(&job, |store| {
+            let result = store.differential_export_plan().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::DifferentialExportStatus(job) => inspect(&job, |store| {
+            let result = store.differential_export_status().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::Verify(review) if review.differential_sha256.is_some() => inspect(&review.job, |store| {
+            let digest = review.differential_sha256.as_deref().ok_or("missing differential digest")?;
+            let result = store.verify_differential(review.approve,digest).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::Export(review) if review.differential_sha256.is_some() => inspect(&review.job, |store| {
+            let digest = review.differential_sha256.as_deref().ok_or("missing differential digest")?;
+            let result = store.export_differential(review.approve,digest).map_err(|e| e.to_string())?;
             println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
             Ok(())
         }),
