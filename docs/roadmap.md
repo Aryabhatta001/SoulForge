@@ -331,3 +331,5 @@ to advance before earlier gates close.
 The scoped [native fixture evidence export](native-evidence-export.md) is implemented locally. See [v0.1 development checkpoint](../v0.1.md). Formal v0.1 acceptance remains HOLD; no general executable export or performance gate has been closed.
 
 The [exact native Linux binary export](native-binary-export.md) and [20-pair startup evidence](native-greeting-benchmark-2026-12-27.md) advance the v0.1 vertical slice. General/independent behavior and bounded repair, reliable memory/cold-start measures and team acceptance remain open.
+
+The [exact two-attempt native compile repair](native-bounded-repair.md) records a real E0308 failure, reviewed correction, exact binary parity and sandbox cleanup. This is the core fixed fixture repair observation, not general provider repair or integrated milestone acceptance.

@@ -33,3 +33,5 @@ test artifact, not distributed or released.
 The separately approved exact 20-pair [benchmark evidence](native-greeting-benchmark-2026-12-27.md)
 covers the same binary SHA. It is supporting startup evidence, not a general
 memory or application performance acceptance test.
+
+After successful local binary export, the [bounded native repair fixture](native-bounded-repair.md) can reproduce one exact compiler failure and reviewed repair, requiring matching artifact hash and separate approval before running. Export and prior receipts remain immutable.

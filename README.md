@@ -327,3 +327,7 @@ After exact native fixture verification, use `native-evidence-export-plan`, `exp
 ### Exact native Linux executable export
 
 After verified local evidence export, use `native-binary-export-plan`, `export-native-binary --approve --plan-sha256 SHA`, and `native-binary-export-status` with the same job ID. See [binary export](docs/native-binary-export.md) and [20-pair greeting benchmark](docs/native-greeting-benchmark-2026-12-27.md). Only the previously verified Linux x86-64 greeting; not a general release.
+
+### Bounded native greeting repair
+
+After exact native binary export, use `native-repair-plan`, `verify-native-repair --approve --plan-sha256 SHA`, and `native-repair-status` with the job ID. See [exact bounded repair](docs/native-bounded-repair.md). A fixed type-mismatch compile failure is followed by one approved correction in isolated Docker; no general repair authority.

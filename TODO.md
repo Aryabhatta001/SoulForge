@@ -263,3 +263,6 @@ Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md),
 
 - [x] Akshay: exact [Linux greeting executable export](docs/native-binary-export.md), bounded bytes, prior artifact digest, explicit plan approval and receipt reinspection.
 - [x] Akshay: owner-approved [20-pair greeting startup comparison](docs/native-greeting-benchmark-2026-12-27.md), all stdout/exit checks pass. Application-memory, cold-start, general benchmark, bounded repair and shared acceptance remain open.
+
+- [x] Akshay: exact [two-attempt native compile repair](docs/native-bounded-repair.md) passes a real E0308 failure and one reviewed correction with matching binary/stdout and checked cleanup, without modifying the job.
+- [ ] Shared: general provider/worker repair and integrated Studio acceptance, reliable application-memory/cold-start measurements and agreed release evidence remain open.

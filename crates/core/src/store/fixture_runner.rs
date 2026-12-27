@@ -201,7 +201,7 @@ fn docker_capture(
         timed_out,
     })
 }
-fn script(files: &[(&str, &[u8])], executable: &str) -> String {
+fn input_script(files: &[(&str, &[u8])]) -> String {
     let mut s = "set -eu\nmkdir -p /tmp/fixture/src\ncd /tmp/fixture\n".to_owned();
     for (name, bytes) in files {
         s.push_str(&format!(
@@ -212,6 +212,10 @@ fn script(files: &[(&str, &[u8])], executable: &str) -> String {
             name
         ));
     }
+    s
+}
+fn script(files: &[(&str, &[u8])], executable: &str) -> String {
+    let mut s = input_script(files);
     s.push_str(&format!("cargo build --offline --locked --frozen --quiet\nsha256sum /tmp/target/debug/{executable}\n/tmp/target/debug/{executable}\n"));
     s
 }
@@ -406,7 +410,7 @@ pub fn verify_fixture(
         expected_plan,
         &FILES,
         "soulforge-bundle-greeting",
-        None,
+        FixtureMode::Output,
         || Ok(fixture_plan(workspace, id)?.plan_sha256),
     )
 }
@@ -420,7 +424,7 @@ fn run_fixture(
     expected_plan: &str,
     files: &[(&str, &[u8])],
     executable: &str,
-    expected_binary: Option<&str>,
+    mode: FixtureMode<'_>,
     current_plan: impl Fn() -> io::Result<String>,
 ) -> io::Result<FixtureResult> {
     if !approved || expected_plan != current_plan()? {
@@ -451,10 +455,10 @@ fn run_fixture(
             "Pinned cached Rust image unavailable; no container created",
         ));
     }
-    let command = if expected_binary.is_some() {
-        export_script(files, executable)
-    } else {
-        script(files, executable)
+    let command = match mode {
+        FixtureMode::Output => script(files, executable),
+        FixtureMode::Binary(_) => export_script(files, executable),
+        FixtureMode::Repair(_) => repair_script(files, executable),
     };
     let label = format!("soulforge.fixture.run={run_id}");
     let created = docker(
@@ -532,10 +536,10 @@ fn run_fixture(
         .iter()
         .flat_map(|(_, b)| b.iter().copied())
         .collect::<Vec<_>>();
-    let limit = if expected_binary.is_some() {
-        BINARY_CAP + OUTPUT_CAP
-    } else {
-        OUTPUT_CAP
+    let limit = match mode {
+        FixtureMode::Output => OUTPUT_CAP,
+        FixtureMode::Binary(_) => BINARY_CAP + OUTPUT_CAP,
+        FixtureMode::Repair(_) => REPAIR_DIAG_CAP + OUTPUT_CAP,
     };
     let run = docker_capture(
         &config,
@@ -561,10 +565,10 @@ fn run_fixture(
     };
     let terminal_bytes = json(&terminal)?;
     write_new(&path.join("terminal.json"), &terminal_bytes)?;
-    let (artifact, binary) = match run
+    let capture = match run
         .as_ref()
         .ok()
-        .and_then(|r| output_hash(r, executable, expected_binary).ok())
+        .and_then(|r| capture_fixture_output(r, executable, mode).ok())
     {
         Some(a) if terminal.exit_code == 0 && terminal.status == "exited" => a,
         _ => {
@@ -600,7 +604,7 @@ fn run_fixture(
         plan_sha256: expected_plan.into(),
         run_id,
         container_id,
-        artifact_sha256: artifact,
+        artifact_sha256: capture.artifact,
         sandbox_receipt_sha256: sha256(&sandbox_bytes),
         cleanup_receipt_sha256: sha256(&cleanup_bytes),
         stdout_sha256: sha256(EXPECTED),
@@ -613,11 +617,18 @@ fn run_fixture(
         fail(path, "plan_changed_after_cleanup", true)?;
         return Err(invalid("Fixture evidence changed after cleanup"));
     }
-    if let Some(bytes) = binary {
+    if let Some(bytes) = capture.binary {
         write_new(&path.join(BINARY_FILE), bytes)?;
         validate_export_binary(
             &read_file(&path.join(BINARY_FILE), BINARY_CAP)?,
             &result.artifact_sha256,
+        )?;
+    }
+    if let Some(diagnostic) = capture.diagnostic {
+        write_new(&path.join("diagnostic.jsonl"), diagnostic)?;
+        write_new(
+            &path.join("repair-receipt.json"),
+            &json(&repair_receipt(&result, diagnostic))?,
         )?;
     }
     if !matches!(current_plan(), Ok(digest) if digest == expected_plan) {
@@ -772,7 +783,7 @@ impl JobStore {
             expected_plan,
             &files,
             "soulforge-greeting",
-            None,
+            FixtureMode::Output,
             || Ok(self.native_fixture_plan()?.plan_sha256),
         )
     }
@@ -901,7 +912,7 @@ impl JobStore {
             expected,
             &files,
             "soulforge-greeting",
-            Some(&artifact),
+            FixtureMode::Binary(&artifact),
             || Ok(self.native_binary_export_plan()?.plan_sha256),
         )?;
         self.native_binary_export_status()
@@ -951,9 +962,295 @@ impl JobStore {
     }
 }
 
+const BROKEN_RUST: &[u8] = b"fn greet(name: &str) -> String { format!(\"Hello, {name}!\") }\nfn main() { println!(\"{}\", greet(7)); }\n";
+const REPAIR_DIAG_CAP: usize = 16 * 1024;
+const REPAIR_PREFIX: &[u8] = b"SOULFORGE_REPAIR_EXIT=101\n";
+const REPAIR_END: &[u8] = b"SOULFORGE_REPAIR_END\n";
+
+#[derive(Clone, Copy)]
+enum FixtureMode<'a> {
+    Output,
+    Binary(&'a str),
+    Repair(&'a str),
+}
+
+struct FixtureCapture<'a> {
+    artifact: String,
+    binary: Option<&'a [u8]>,
+    diagnostic: Option<&'a [u8]>,
+}
+
+fn repair_files(cargo: &str) -> [(&str, &[u8]); 4] {
+    [
+        ("Cargo.toml", cargo.as_bytes()),
+        ("Cargo.lock", SINGLE_LOCK),
+        ("src/main.rs", BROKEN_RUST),
+        ("reviewed.rs", SINGLE_RUST),
+    ]
+}
+
+fn repair_script(files: &[(&str, &[u8])], executable: &str) -> String {
+    let mut s = input_script(files);
+    s.push_str(&format!(
+        "set +e\ncargo build --offline --locked --frozen --quiet --message-format=json > /tmp/repair.jsonl 2>/tmp/repair.stderr\ncode=$?\nset -e\ntest \"$code\" -eq 101\ntest \"$(wc -c < /tmp/repair.jsonl)\" -le {REPAIR_DIAG_CAP}\ntest ! -e /tmp/target/debug/{executable}\ngrep -F '\"code\":\"E0308\"' /tmp/repair.jsonl >/dev/null\ntest \"$(grep -c '\"code\":{{\"code\":' /tmp/repair.jsonl)\" -eq 1\nprintf '%s  %s\\n' {} src/main.rs | sha256sum -c --status\nprintf 'SOULFORGE_REPAIR_EXIT=101\\n'\ncat /tmp/repair.jsonl\nprintf 'SOULFORGE_REPAIR_END\\n'\ncp reviewed.rs src/main.rs\nprintf '%s  %s\\n' {} src/main.rs | sha256sum -c --status\ncargo build --offline --locked --frozen --quiet\nsha256sum /tmp/target/debug/{executable}\n/tmp/target/debug/{executable}\n",
+        sha256(BROKEN_RUST), sha256(SINGLE_RUST)
+    ));
+    s
+}
+
+fn validate_repair_diagnostic(bytes: &[u8]) -> io::Result<()> {
+    if bytes.is_empty() || bytes.len() > REPAIR_DIAG_CAP || !bytes.ends_with(b"\n") {
+        return Err(invalid("Repair compiler diagnostic bounds differ"));
+    }
+    let text = std::str::from_utf8(bytes).map_err(invalid)?;
+    let mut coded = 0;
+    let mut finish = 0;
+    for line in text.lines() {
+        let record: serde_json::Value = serde_json::from_str(line).map_err(invalid)?;
+        match record["reason"].as_str() {
+            Some("compiler-message") => {
+                let msg = &record["message"];
+                if msg["level"] == "error" {
+                    if msg["code"]["code"] == "E0308" {
+                        let spans = msg["spans"]
+                            .as_array()
+                            .ok_or_else(|| invalid("Missing diagnostic spans"))?;
+                        if !spans
+                            .iter()
+                            .any(|s| s["is_primary"] == true && s["file_name"] == "src/main.rs")
+                        {
+                            return Err(invalid("Repair diagnostic does not bind the fixed input"));
+                        }
+                        coded += 1;
+                    } else if !msg["code"].is_null()
+                        || msg["message"] != "aborting due to 1 previous error"
+                    {
+                        return Err(invalid("Unexpected compiler error in repair diagnostic"));
+                    }
+                } else if msg["level"] != "failure-note" {
+                    return Err(invalid("Unexpected compiler message in fixed repair"));
+                }
+            }
+            Some("build-finished") if record["success"] == false => finish += 1,
+            _ => return Err(invalid("Unexpected diagnostic record")),
+        }
+    }
+    if coded != 1 || finish != 1 {
+        return Err(invalid(
+            "Exactly one E0308 failure and unsuccessful build required",
+        ));
+    }
+    Ok(())
+}
+
+fn capture_fixture_output<'a>(
+    out: &'a Capture,
+    executable: &str,
+    mode: FixtureMode<'_>,
+) -> io::Result<FixtureCapture<'a>> {
+    match mode {
+        FixtureMode::Output | FixtureMode::Binary(_) => {
+            let expected = if let FixtureMode::Binary(hash) = mode {
+                Some(hash)
+            } else {
+                None
+            };
+            let (artifact, binary) = output_hash(out, executable, expected)?;
+            Ok(FixtureCapture {
+                artifact,
+                binary,
+                diagnostic: None,
+            })
+        }
+        FixtureMode::Repair(expected) => {
+            if !out.ok() || !out.stderr.is_empty() {
+                return Err(invalid("Repair execution failed or exceeded bound"));
+            }
+            let raw = out
+                .stdout
+                .strip_prefix(REPAIR_PREFIX)
+                .ok_or_else(|| invalid("Repair exit marker missing"))?;
+            let end = raw
+                .windows(REPAIR_END.len())
+                .position(|w| w == REPAIR_END)
+                .ok_or_else(|| invalid("Repair diagnostic end missing"))?;
+            let diag = &raw[..end];
+            validate_repair_diagnostic(diag)?;
+            let tail = Capture {
+                code: Some(0),
+                stdout: raw[end + REPAIR_END.len()..].to_vec(),
+                stderr: Vec::new(),
+                truncated: false,
+                timed_out: false,
+            };
+            let (artifact, _) = output_hash(&tail, executable, None)?;
+            if artifact != expected {
+                return Err(invalid(
+                    "Repaired binary differs from previously verified artifact",
+                ));
+            }
+            Ok(FixtureCapture {
+                artifact,
+                binary: None,
+                diagnostic: Some(diag),
+            })
+        }
+    }
+}
+
+fn repair_receipt(result: &FixtureResult, diagnostic: &[u8]) -> serde_json::Value {
+    serde_json::json!({
+        "version":"1","authority":"none","plan_sha256":result.plan_sha256,
+        "run_id":result.run_id,"container_id":result.container_id,
+        "diagnostic_sha256":sha256(diagnostic),"diagnostic_code":"E0308",
+        "first_exit_code":101,"second_exit_code":0,"attempts":2,"maximum_attempts":2,
+        "broken_rust_sha256":sha256(BROKEN_RUST),"reviewed_rust_sha256":sha256(SINGLE_RUST),
+        "artifact_sha256":result.artifact_sha256, "stdout_sha256":result.stdout_sha256,
+        "cleanup_receipt_sha256":result.cleanup_receipt_sha256
+    })
+}
+
+#[derive(Serialize)]
+pub struct NativeRepairPlan {
+    plan_sha256: String,
+    plan: serde_json::Value,
+}
+
+#[derive(Serialize)]
+pub struct NativeRepairResult {
+    plan: NativeRepairPlan,
+    fixture: FixtureResult,
+    repair: serde_json::Value,
+    qualification: &'static str,
+}
+
+impl JobStore {
+    fn capture_native_repair(&self) -> io::Result<(NativeRepairPlan, String, String)> {
+        let (fixture_plan, cargo) = self.native_fixture_capture()?;
+        let export = self.native_binary_export_status()?;
+        let artifact = export.fixture.artifact_sha256.clone();
+        let files = repair_files(&cargo);
+        let plan = serde_json::json!({
+            "version":"1","authority":"none","protocol":"docker-local-bounded-native-greeting-repair-v1",
+            "job_id":fixture_plan.plan.job_id,"revision":fixture_plan.plan.revision,
+            "fixture_plan_sha256":fixture_plan.plan_sha256,
+            "export_plan_sha256":export.plan.plan_sha256,
+            "prior_export_result_sha256":sha256(&json(&export)?),
+            "expected_artifact_sha256":artifact,
+            "broken_rust_sha256":sha256(BROKEN_RUST),"reviewed_rust_sha256":sha256(SINGLE_RUST),
+            "expected_diagnostic":"E0308","maximum_attempts":2,"image_id":IMAGE,
+            "command_sha256":sha256(repair_script(&files,"soulforge-greeting").as_bytes()),
+            "qualification":"Exact injected type mismatch and one fixed reviewed repair only; no automatic generic repair, job mutation, source execution, export, or release."
+        });
+        let plan_sha256 = sha256(&json(&plan)?);
+        Ok((NativeRepairPlan { plan_sha256, plan }, cargo, artifact))
+    }
+
+    pub fn native_repair_plan(&self) -> io::Result<NativeRepairPlan> {
+        Ok(self.capture_native_repair()?.0)
+    }
+
+    pub fn verify_native_repair(
+        &self,
+        approved: bool,
+        expected: &str,
+    ) -> io::Result<NativeRepairResult> {
+        if !approved {
+            return Err(invalid("Explicit bounded repair approval required"));
+        }
+        let _writer = self.writer()?;
+        let (plan, cargo, artifact) = self.capture_native_repair()?;
+        if plan.plan_sha256 != expected {
+            return Err(invalid("Reviewed repair plan differs"));
+        }
+        let files = repair_files(&cargo);
+        run_fixture(
+            &self.artifacts.join("native-repair-run"),
+            approved,
+            expected,
+            &files,
+            "soulforge-greeting",
+            FixtureMode::Repair(&artifact),
+            || Ok(self.native_repair_plan()?.plan_sha256),
+        )?;
+        self.native_repair_status()
+    }
+
+    pub fn native_repair_status(&self) -> io::Result<NativeRepairResult> {
+        let (plan, cargo, artifact) = self.capture_native_repair()?;
+        let files = repair_files(&cargo);
+        let path = self.artifacts.join("native-repair-run");
+        super::exact_directory_entries(
+            &path,
+            &[
+                "started.json",
+                "container.json",
+                "sandbox.json",
+                "terminal.json",
+                "cleanup.json",
+                "result.json",
+                "docker-config",
+                "diagnostic.jsonl",
+                "repair-receipt.json",
+            ],
+        )?;
+        super::exact_directory_entries(&path.join("docker-config"), &[])?;
+        let fixture = read_fixture_result(
+            &path,
+            &plan.plan_sha256,
+            &repair_script(&files, "soulforge-greeting"),
+        )?;
+        let diagnostic = read_file(&path.join("diagnostic.jsonl"), REPAIR_DIAG_CAP)?;
+        validate_repair_diagnostic(&diagnostic)?;
+        let repair = repair_receipt(&fixture, &diagnostic);
+        if fixture.artifact_sha256 != artifact
+            || read_file(&path.join("repair-receipt.json"), 4096)? != json(&repair)?
+            || self.native_repair_plan()?.plan_sha256 != plan.plan_sha256
+        {
+            return Err(invalid("Repair result or retained evidence differs"));
+        }
+        Ok(NativeRepairResult {
+            plan,
+            fixture,
+            repair,
+            qualification: "One deliberate E0308 failure and one reviewed repair against exact greeting, not general provider repair or release acceptance.",
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bounded_repair_rejects_unrelated_or_incomplete_diagnostics() {
+        let good = serde_json::json!({"reason":"compiler-message","message":{"level":"error","code":{"code":"E0308"},"spans":[{"is_primary":true,"file_name":"src/main.rs"}]}});
+        let finish = serde_json::json!({"reason":"build-finished","success":false});
+        let stream = |records: &[serde_json::Value]| {
+            records.iter().map(|v| format!("{v}\n")).collect::<String>()
+        };
+        assert!(
+            validate_repair_diagnostic(stream(&[good.clone(), finish.clone()]).as_bytes()).is_ok()
+        );
+        for records in [
+            vec![good.clone()],
+            vec![finish.clone()],
+            vec![good.clone(), good.clone(), finish.clone()],
+            vec![
+                good.clone(),
+                serde_json::json!({"reason":"build-finished","success":true}),
+            ],
+        ] {
+            assert!(validate_repair_diagnostic(stream(&records).as_bytes()).is_err());
+        }
+        let mut wrong = good.clone();
+        wrong["message"]["code"]["code"] = serde_json::json!("E0001");
+        assert!(validate_repair_diagnostic(stream(&[wrong, finish.clone()]).as_bytes()).is_err());
+        let mut wrong = good;
+        wrong["message"]["spans"][0]["file_name"] = serde_json::json!("elsewhere.rs");
+        assert!(validate_repair_diagnostic(stream(&[wrong, finish]).as_bytes()).is_err());
+        assert!(validate_repair_diagnostic(&vec![b'x'; REPAIR_DIAG_CAP + 1]).is_err());
+    }
+
     #[test]
     fn sandbox_projection_rejects_each_missing_or_altered_field() {
         let command = script(&FILES, "soulforge-bundle-greeting");

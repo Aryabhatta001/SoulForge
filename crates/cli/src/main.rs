@@ -404,6 +404,19 @@ enum Action {
     },
     /// Recheck local executable and retained receipts
     NativeBinaryExportStatus(Job),
+    /// Inspect the exact two-attempt native greeting repair plan
+    NativeRepairPlan(Job),
+    /// Reproduce one fixed compile failure and one reviewed repair in pinned Docker
+    VerifyNativeRepair {
+        #[command(flatten)]
+        job: Job,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        plan_sha256: String,
+    },
+    /// Reconcile bounded repair diagnostic and retained fixture evidence
+    NativeRepairStatus(Job),
     /// Translate supported string programs into a Rust source draft
     Draft(Job),
     /// Show the Python source, the Rust draft and the expected output for reading
@@ -1137,6 +1150,21 @@ fn run_cli() -> ExitCode {
         }),
         Action::NativeBinaryExportStatus(job) => inspect(&job, |store| {
             let result = store.native_binary_export_status().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::NativeRepairPlan(job) => inspect(&job, |store| {
+            let result = store.native_repair_plan().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::VerifyNativeRepair { job, approve, plan_sha256 } => inspect(&job, |store| {
+            let result = store.verify_native_repair(approve, &plan_sha256).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::NativeRepairStatus(job) => inspect(&job, |store| {
+            let result = store.native_repair_status().map_err(|e| e.to_string())?;
             println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
             Ok(())
         }),

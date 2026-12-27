@@ -522,6 +522,7 @@ fn reviewed_native_single_fixture_matches_expected_and_cleans_up() {
     assert!(f.store.project().unwrap().verification.is_none());
     verify_evidence_export(&f);
     verify_binary_export(&f, &result);
+    verify_repair(&f, &result);
     println!(
         "NATIVE_SINGLE_FIXTURE_RESULT {}",
         serde_json::to_string(&result).unwrap()
@@ -733,6 +734,99 @@ fn verify_binary_export(f: &Fixture, prior: &Value) {
     assert_eq!(journal, f.store.events().unwrap());
     println!(
         "NATIVE_BINARY_EXPORT {}",
+        serde_json::to_string(&result).unwrap()
+    );
+}
+
+#[test]
+fn native_repair_refuses_without_verified_binary() {
+    let f = Fixture::new();
+    prepare_native_fixture(&f);
+    let journal = f.store.events().unwrap();
+    assert!(!f.cli(&["native-repair-plan", "demo"]).status.success());
+    assert!(
+        !f.cli(&[
+            "verify-native-repair",
+            "demo",
+            "--approve",
+            "--plan-sha256",
+            &"0".repeat(64)
+        ])
+        .status
+        .success()
+    );
+    assert!(
+        !f.workspace
+            .join("artifacts/job-demo/native-repair-run")
+            .exists()
+    );
+    assert!(!f.cli(&["native-repair-status", "demo"]).status.success());
+    assert_eq!(journal, f.store.events().unwrap());
+}
+
+fn verify_repair(f: &Fixture, prior: &Value) {
+    let journal = f.store.events().unwrap();
+    let plan = f.cli(&["native-repair-plan", "demo"]);
+    assert!(plan.status.success(), "{plan:?}");
+    let plan: Value = serde_json::from_slice(&plan.stdout).unwrap();
+    let digest = plan["plan_sha256"].as_str().unwrap();
+    assert_eq!(plan["plan"]["maximum_attempts"], 2);
+    assert_eq!(plan["plan"]["expected_diagnostic"], "E0308");
+    assert_eq!(
+        plan["plan"]["expected_artifact_sha256"],
+        prior["artifact_sha256"]
+    );
+    let run = |approved: bool, hash: &str| {
+        let mut args = vec!["verify-native-repair", "demo", "--plan-sha256", hash];
+        if approved {
+            args.push("--approve");
+        }
+        f.cli(&args)
+    };
+    let base = f.workspace.join("artifacts/job-demo/native-repair-run");
+    let status = || f.cli(&["native-repair-status", "demo"]);
+    assert!(!run(false, digest).status.success());
+    assert!(!run(true, &"0".repeat(64)).status.success());
+    let lock = f.store.writer().unwrap();
+    assert!(!run(true, digest).status.success());
+    drop(lock);
+    assert!(!base.exists());
+    let out = run(true, digest);
+    assert!(out.status.success(), "{out:?}");
+    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(result["plan"], plan);
+    assert_eq!(result["repair"]["diagnostic_code"], "E0308");
+    assert_eq!(result["repair"]["first_exit_code"], 101);
+    assert_eq!(result["repair"]["second_exit_code"], 0);
+    assert_eq!(result["repair"]["attempts"], 2);
+    assert_eq!(
+        result["fixture"]["artifact_sha256"],
+        prior["artifact_sha256"]
+    );
+    assert_eq!(result["fixture"]["stdout_sha256"], prior["stdout_sha256"]);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&status().stdout).unwrap(),
+        result
+    );
+    assert!(!run(true, digest).status.success());
+    for name in ["diagnostic.jsonl", "repair-receipt.json", "cleanup.json"] {
+        let path = base.join(name);
+        let bytes = fs::read(&path).unwrap();
+        fs::write(&path, b"changed").unwrap();
+        assert!(!status().status.success());
+        fs::write(&path, bytes).unwrap();
+    }
+    let extra = base.join("extra");
+    fs::write(&extra, b"inert").unwrap();
+    assert!(!status().status.success());
+    fs::remove_file(extra).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&status().stdout).unwrap(),
+        result
+    );
+    assert_eq!(journal, f.store.events().unwrap());
+    println!(
+        "NATIVE_REPAIR_RESULT {}",
         serde_json::to_string(&result).unwrap()
     );
 }
