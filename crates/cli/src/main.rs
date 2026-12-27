@@ -173,6 +173,28 @@ enum Action {
         #[arg(long, default_value = "workspace")]
         workspace: PathBuf,
     },
+    /// Plan a bounded native string-only multi-file candidate
+    BundleStringPlan {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+    },
+    /// Assemble the exact reviewed string-only multi-file candidate
+    BundleAssembleStrings {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        plan_sha256: String,
+    },
+    /// Reconcile the bounded string-only candidate source bytes
+    BundleStringStatus {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+    },
     /// Plan source-only package for exact committed fixture without writes
     BundlePackagePlan {
         id: String,
@@ -956,6 +978,9 @@ fn run_cli() -> ExitCode {
             soulforge_core::store::bundle_candidate_status(&workspace,&id)
                 .map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string()))
                 .map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundleStringPlan {id,workspace} => soulforge_core::store::bundle_string_plan(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundleAssembleStrings {id,workspace,approve,plan_sha256} => soulforge_core::store::assemble_bundle_strings(&workspace,&id,approve,&plan_sha256).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundleStringStatus {id,workspace} => soulforge_core::store::bundle_string_status(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
         Action::BundlePackagePlan {id,workspace} => soulforge_core::store::bundle_package_plan(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
         Action::BundlePackage {id,workspace,approve,manifest_sha256} => soulforge_core::store::bundle_package(&workspace,&id,approve,&manifest_sha256).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
         Action::BundlePackageStatus {id,workspace} => soulforge_core::store::bundle_package_status(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
