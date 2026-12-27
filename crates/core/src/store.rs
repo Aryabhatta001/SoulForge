@@ -21,7 +21,10 @@ mod bundle;
 mod bundle_assembly;
 mod bundle_package;
 pub use bundle::{BundleReceipt, bundle_graph, bundle_status, import_bundle};
-pub use bundle_assembly::{BundleApproval, assemble_bundle_greeting, bundle_candidate_status};
+pub use bundle_assembly::{
+    BundleApproval, StringBundlePlan, StringBundleStatus, assemble_bundle_greeting,
+    assemble_bundle_strings, bundle_candidate_status, bundle_string_plan, bundle_string_status,
+};
 pub use bundle_package::{bundle_package, bundle_package_plan, bundle_package_status};
 mod experience;
 mod experiment;
