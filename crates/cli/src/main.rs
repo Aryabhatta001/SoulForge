@@ -295,6 +295,22 @@ enum Action {
     },
     /// Inspect only this project's retained proposal metadata
     ListLessons(Job),
+    /// Inspect a revision-bound retained lesson for local human review
+    LessonReviewPlan {
+        #[command(flatten)]
+        job: Job,
+        lesson_id: String,
+    },
+    /// Record a local human review acknowledgement, not strategy activation
+    RecordLessonReview {
+        #[command(flatten)]
+        job: Job,
+        lesson_id: String,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        review_sha256: String,
+    },
     /// Append an explicitly reviewed proposal revocation without deletion
     RevokeLesson {
         #[command(flatten)]
@@ -1064,6 +1080,16 @@ fn run_cli() -> ExitCode {
                 "{}",
                 serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
             );
+            Ok(())
+        }),
+        Action::LessonReviewPlan { job, lesson_id } => inspect(&job, |store| {
+            let plan = store.lesson_review_plan(&lesson_id).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::RecordLessonReview { job, lesson_id, approve, review_sha256 } => inspect(&job, |store| {
+            let plan = store.record_lesson_review(&lesson_id, approve, &review_sha256).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?);
             Ok(())
         }),
         Action::RevokeLesson {
