@@ -383,3 +383,200 @@ impl JobStore {
         self.observations(&root, &project)
     }
 }
+
+/// An evidence-bound human review packet. Local receipt acknowledgment is separate
+/// from the v1 lesson proposal lifecycle and never enables strategy reuse.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct LessonReviewPlan {
+    pub version: &'static str,
+    pub kind: &'static str,
+    pub authority: &'static str,
+    pub job_id: String,
+    pub revision: u64,
+    pub lesson_id: String,
+    pub proposal_sha256: String,
+    pub verification_revision: u64,
+    pub evidence_sha256: String,
+    pub review_sha256: String,
+    pub acknowledged: bool,
+    pub qualification: &'static str,
+}
+
+#[derive(Serialize)]
+struct ReviewReceipt<'a> {
+    version: &'static str,
+    kind: &'static str,
+    scope_sha256: String,
+    job_id: &'a str,
+    revision: u64,
+    lesson_id: &'a str,
+    proposal_sha256: &'a str,
+    verification_revision: u64,
+    evidence_sha256: &'a str,
+    authority: &'static str,
+}
+
+impl JobStore {
+    fn lesson_review_bytes(&self, row: &Stored) -> io::Result<Vec<u8>> {
+        // Canonical job location prevents a copied packet or receipt from
+        // becoming an acknowledgement in another workspace with the same ID.
+        let scope_sha256 = sha256(
+            &serde_json::to_vec(&(
+                "soulforge_local_lesson_review_v1",
+                fs::canonicalize(&self.project)?,
+                &self.id,
+            ))
+            .map_err(invalid)?,
+        );
+        serde_json::to_vec(&ReviewReceipt {
+            version: "1",
+            kind: "lesson_review_acknowledgement",
+            scope_sha256,
+            job_id: &row.proposal.job_id,
+            revision: row.proposal.revision,
+            lesson_id: &row.proposal.lesson_id,
+            proposal_sha256: &row.digest,
+            verification_revision: row.proposal.verification_revision,
+            evidence_sha256: &row.proposal.evidence_sha256,
+            authority: "none",
+        })
+        .map_err(invalid)
+    }
+
+    fn lesson_review_root(&self) -> PathBuf {
+        self.project.join(".soulforge/experience-reviews")
+    }
+
+    fn review_receipts(&self, records: &[Stored]) -> io::Result<HashSet<String>> {
+        let root = self.lesson_review_root();
+        let mut receipts = HashSet::new();
+        if !exists(&root)? {
+            return Ok(receipts);
+        }
+        directory(&root)?;
+        for (index, entry) in fs::read_dir(&root)?.enumerate() {
+            if index >= MAX_LESSONS {
+                return Err(invalid("experience review retention limit exceeded"));
+            }
+            let entry = entry?;
+            let name = entry
+                .file_name()
+                .into_string()
+                .map_err(|_| invalid("invalid experience review filename"))?;
+            let id = name
+                .strip_prefix("review-")
+                .and_then(|n| n.strip_suffix(".json"))
+                .filter(|id| identifier(id))
+                .ok_or_else(|| {
+                    invalid("unexpected experience review record; manual review required")
+                })?;
+            let row = records
+                .iter()
+                .find(|row| row.proposal.lesson_id == id)
+                .ok_or_else(|| invalid("experience review has no matching proposal"))?;
+            if read_file(&entry.path(), MAX_BYTES)? != self.lesson_review_bytes(row)?
+                || !receipts.insert(id.to_owned())
+            {
+                return Err(invalid("experience review identity or bytes differ"));
+            }
+        }
+        Ok(receipts)
+    }
+
+    fn lesson_review_snapshot(
+        &self,
+        id: &str,
+        project: &Project,
+    ) -> io::Result<(LessonReviewPlan, Vec<u8>)> {
+        if !identifier(id) {
+            return Err(invalid("invalid lesson review identity"));
+        }
+        let records = self.experience_records(&self.experience_root(false)?)?;
+        let row = records
+            .iter()
+            .find(|row| row.proposal.lesson_id == id)
+            .ok_or_else(|| invalid("lesson review proposal missing"))?;
+        if row.revoked
+            || row.proposal.expires_at_ms <= timestamp_ms()?
+            || !self.proposal_matches(&row.proposal, project)?
+        {
+            return Err(invalid(
+                "lesson review proposal is revoked, expired or stale",
+            ));
+        }
+        let receipts = self.review_receipts(&records)?;
+        let bytes = self.lesson_review_bytes(row)?;
+        let plan = LessonReviewPlan {
+            version: "1",
+            kind: "lesson_review_plan",
+            authority: "none",
+            job_id: project.id.clone(),
+            revision: project.revision,
+            lesson_id: id.to_owned(),
+            proposal_sha256: row.digest.clone(),
+            verification_revision: row.proposal.verification_revision,
+            evidence_sha256: row.proposal.evidence_sha256.clone(),
+            review_sha256: sha256(&bytes),
+            acknowledged: receipts.contains(id),
+            qualification: "Local metadata acknowledgement only. No lesson reuse, strategy activation, independent reviewer identity, causal performance claim or cross-project permission.",
+        };
+        Ok((plan, bytes))
+    }
+
+    /// Review immutable, current evidence; the plan itself has no authority.
+    pub fn lesson_review_plan(&self, id: &str) -> io::Result<LessonReviewPlan> {
+        let lock = self.project.join(".soulforge/lock");
+        if exists(&lock)? {
+            return Err(invalid("job has an observed writer lock"));
+        }
+        let project = self.project()?;
+        let (plan, _) = self.lesson_review_snapshot(id, &project)?;
+        if self.lesson_review_snapshot(id, &project)?.0 != plan
+            || self.project()? != project
+            || exists(&lock)?
+        {
+            return Err(invalid("job or lesson changed during review inspection"));
+        }
+        Ok(plan)
+    }
+
+    /// Append an explicitly reviewed metadata acknowledgement, never promote a lesson.
+    pub fn record_lesson_review(
+        &self,
+        id: &str,
+        approved: bool,
+        review_sha256: &str,
+    ) -> io::Result<LessonReviewPlan> {
+        if !approved || !is_digest(review_sha256) {
+            return Err(invalid(
+                "explicit lesson review acknowledgement and digest required",
+            ));
+        }
+        let _writer = self.writer()?;
+        let project = self.project()?;
+        let (plan, bytes) = self.lesson_review_snapshot(id, &project)?;
+        if plan.review_sha256 != review_sha256 {
+            return Err(invalid(
+                "lesson review digest does not match current evidence",
+            ));
+        }
+        if self.project()? != project || self.lesson_review_snapshot(id, &project)?.0 != plan {
+            return Err(invalid(
+                "job or lesson changed during review acknowledgement",
+            ));
+        }
+        if !plan.acknowledged {
+            let root = self.lesson_review_root();
+            if !exists(&root)? {
+                fs::create_dir(&root)?;
+            }
+            directory(&root)?;
+            publish(&root, &format!("review-{id}.json"), &bytes)?;
+        }
+        let (recorded, _) = self.lesson_review_snapshot(id, &project)?;
+        if !recorded.acknowledged || self.project()? != project {
+            return Err(invalid("lesson acknowledgement could not be verified"));
+        }
+        Ok(recorded)
+    }
+}
