@@ -84,3 +84,10 @@ Akshay owns the exact calibrated greeting benchmark tooling and raw evidence; ge
 Akshay owns [digest-approved differential verification and export](docs/differential-cli.md) for tracked supported translator drafts. Rudraraj owns general translator/repair support; Rehan owns consumer and shared verification review. The legacy journal/Studio contract is unchanged pending agreement.
 
 Akshay owns the [contained static cancellation request](docs/static-cancel.md) and local fresh-recovery boundary; authenticated shared termination/resume contracts and Studio integration remain joint with Rudraraj and Rehan.
+
+
+Akshay owns the core resource comparison, local lesson acknowledgement, retained Job Object accounting and bounded string-module assembly. Rudraraj retains analyzer/translation; Rehan retains Studio/independent verification. Shared approvals and release gates remain open.
+
+
+## Pull-request-only review policy
+Each contributor submits their work through a PR to main. CodeRabbit is advisory; independent human approval and the applicable CI and contract-owner reviews are required. Configuration changes are versioned through PRs when supported. Administrative settings that cannot be versioned require separately authorized application of a documented reviewed proposal.

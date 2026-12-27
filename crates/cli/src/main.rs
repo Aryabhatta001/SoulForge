@@ -173,6 +173,28 @@ enum Action {
         #[arg(long, default_value = "workspace")]
         workspace: PathBuf,
     },
+    /// Plan a bounded native string-only multi-file candidate
+    BundleStringPlan {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+    },
+    /// Assemble the exact reviewed string-only multi-file candidate
+    BundleAssembleStrings {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        plan_sha256: String,
+    },
+    /// Reconcile the bounded string-only candidate source bytes
+    BundleStringStatus {
+        id: String,
+        #[arg(long, default_value = "workspace")]
+        workspace: PathBuf,
+    },
     /// Plan source-only package for exact committed fixture without writes
     BundlePackagePlan {
         id: String,
@@ -257,6 +279,12 @@ enum Action {
         job: Job,
         evidence: PathBuf,
     },
+    /// Compare signed differences within validated resource pairs
+    ResourceCompare {
+        #[command(flatten)]
+        job: Job,
+        evidence: PathBuf,
+    },
     /// Record explicitly reviewed exact resource evidence immutably
     RecordResource {
         #[command(flatten)]
@@ -289,6 +317,22 @@ enum Action {
     },
     /// Inspect only this project's retained proposal metadata
     ListLessons(Job),
+    /// Inspect a revision-bound retained lesson for local human review
+    LessonReviewPlan {
+        #[command(flatten)]
+        job: Job,
+        lesson_id: String,
+    },
+    /// Record a local human review acknowledgement, not strategy activation
+    RecordLessonReview {
+        #[command(flatten)]
+        job: Job,
+        lesson_id: String,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        review_sha256: String,
+    },
     /// Append an explicitly reviewed proposal revocation without deletion
     RevokeLesson {
         #[command(flatten)]
@@ -579,9 +623,19 @@ fn worker_output(
         let ticket = _writer
             .prepare_static_cancel()
             .map_err(|error| WorkerFailure::Wait(error.kind()))?;
-        return worker_result::spawn_contained_static_worker(&mut helper, || {
+        let result = worker_result::spawn_contained_static_worker(&mut helper, || {
             ticket.acknowledge_request()
         });
+        if let Err(WorkerFailure::StaticCancelled {
+            direct_child_reaped,
+            owned_job_empty_before_close,
+        }) = &result
+        {
+            ticket
+                .record_stop_observation(*direct_child_reaped, *owned_job_empty_before_close)
+                .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+        }
+        return result;
     }
     let mut cmd = build_worker_command(action, job, approve)?;
     match action {
@@ -924,6 +978,9 @@ fn run_cli() -> ExitCode {
             soulforge_core::store::bundle_candidate_status(&workspace,&id)
                 .map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string()))
                 .map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundleStringPlan {id,workspace} => soulforge_core::store::bundle_string_plan(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundleAssembleStrings {id,workspace,approve,plan_sha256} => soulforge_core::store::assemble_bundle_strings(&workspace,&id,approve,&plan_sha256).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
+        Action::BundleStringStatus {id,workspace} => soulforge_core::store::bundle_string_status(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
         Action::BundlePackagePlan {id,workspace} => soulforge_core::store::bundle_package_plan(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
         Action::BundlePackage {id,workspace,approve,manifest_sha256} => soulforge_core::store::bundle_package(&workspace,&id,approve,&manifest_sha256).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
         Action::BundlePackageStatus {id,workspace} => soulforge_core::store::bundle_package_status(&workspace,&id).map_err(|e|e.to_string()).and_then(|r|serde_json::to_string_pretty(&r).map_err(|e|e.to_string())).map(|json|{println!("{json}");ExitCode::SUCCESS}),
@@ -995,6 +1052,11 @@ fn run_cli() -> ExitCode {
             );
             Ok(())
         }),
+        Action::ResourceCompare { job, evidence } => inspect(&job, |store| {
+            let result = store.resource_pair_comparison(&evidence).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
         Action::RecordResource {
             job,
             evidence,
@@ -1043,6 +1105,16 @@ fn run_cli() -> ExitCode {
                 "{}",
                 serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
             );
+            Ok(())
+        }),
+        Action::LessonReviewPlan { job, lesson_id } => inspect(&job, |store| {
+            let plan = store.lesson_review_plan(&lesson_id).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::RecordLessonReview { job, lesson_id, approve, review_sha256 } => inspect(&job, |store| {
+            let plan = store.record_lesson_review(&lesson_id, approve, &review_sha256).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&plan).map_err(|e| e.to_string())?);
             Ok(())
         }),
         Action::RevokeLesson {

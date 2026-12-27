@@ -21,6 +21,8 @@ pub struct StaticCancelPlan {
     pub supervisor_ready_observed: bool,
     pub request_observed: bool,
     pub supervisor_acknowledged: bool,
+    pub direct_child_reaped_observed: bool,
+    pub owned_job_empty_observed_before_close: bool,
     pub termination_proven: bool,
 }
 
@@ -97,11 +99,18 @@ impl JobStore {
         let project = self.project()?;
         let records = self.records()?;
         let (action, markers) = identity(&root, &project, &records)?;
-        let ready = markers.observed("ready")?;
-        let requested = markers.observed("request")?;
+        // Read newest marker first. An ordinary monotonic concurrent write
+        // cannot then make a newer marker appear without its prerequisites.
+        let owned_job_empty = markers.observed("job-empty-before-close")?;
+        let direct_reaped = markers.observed("direct-reaped")?;
         let acknowledged = markers.observed("ack")?;
-        if acknowledged && !requested {
-            return Err(invalid("cancellation acknowledgement lacks request"));
+        let requested = markers.observed("request")?;
+        let ready = markers.observed("ready")?;
+        if acknowledged && (!ready || !requested) {
+            return Err(invalid("cancellation acknowledgement lacks ready request"));
+        }
+        if (direct_reaped && !acknowledged) || (owned_job_empty && !direct_reaped) {
+            return Err(invalid("cancellation stop observation lacks prerequisite"));
         }
         if self.project()? != project || self.records()? != records {
             return Err(invalid(
@@ -121,6 +130,10 @@ impl JobStore {
             supervisor_ready_observed: ready,
             request_observed: requested,
             supervisor_acknowledged: acknowledged,
+            direct_child_reaped_observed: direct_reaped,
+            owned_job_empty_observed_before_close: owned_job_empty,
+            // These are trusted-local supervisor observations, not authenticated
+            // terminal receipts or proof of residual artifact reconciliation.
             termination_proven: false,
         })
     }
@@ -161,10 +174,11 @@ impl JobStore {
 }
 
 /// A ticket held by the same writer that started the action.
-pub struct StaticCancelTicket {
+pub struct StaticCancelTicket<'writer> {
+    writer: &'writer JobWriter,
     markers: Markers,
 }
-impl StaticCancelTicket {
+impl StaticCancelTicket<'_> {
     pub fn requested(&self) -> io::Result<bool> {
         self.markers.observed("request")
     }
@@ -179,10 +193,48 @@ impl StaticCancelTicket {
         }
         Ok(true)
     }
+
+    /// Only the owning CLI writes these observations after cancellation.
+    /// They grant no authority: never convert a stop into a terminal event.
+    pub fn record_stop_observation(
+        &self,
+        direct_reaped: bool,
+        owned_job_empty_before_close: bool,
+    ) -> io::Result<()> {
+        let project = self.writer.store.project()?;
+        let (_, current) = identity(
+            &self.writer.store.project.join(".soulforge"),
+            &project,
+            &self.writer.store.records()?,
+        )?;
+        if current.digest != self.markers.digest
+            || !self.requested()?
+            || !self.markers.observed("ready")?
+            || !self.markers.observed("ack")?
+            || (owned_job_empty_before_close && !direct_reaped)
+        {
+            return Err(invalid("invalid stop observation prerequisites"));
+        }
+        let previous_empty = self.markers.observed("job-empty-before-close")?;
+        let previous_reaped = self.markers.observed("direct-reaped")?;
+        if (previous_empty && !previous_reaped)
+            || (!direct_reaped && previous_reaped)
+            || (!owned_job_empty_before_close && previous_empty)
+        {
+            return Err(invalid("stop observation conflicts with previous record"));
+        }
+        if direct_reaped && !previous_reaped {
+            self.markers.create("direct-reaped")?;
+        }
+        if owned_job_empty_before_close && !previous_empty {
+            self.markers.create("job-empty-before-close")?;
+        }
+        Ok(())
+    }
 }
 impl JobWriter {
     /// Only the contained supervisor calls this after committing its start.
-    pub fn prepare_static_cancel(&self) -> io::Result<StaticCancelTicket> {
+    pub fn prepare_static_cancel(&self) -> io::Result<StaticCancelTicket<'_>> {
         let project = self.store.project()?;
         let (_, markers) = identity(
             &self.store.project.join(".soulforge"),
@@ -193,7 +245,10 @@ impl JobWriter {
             return Err(invalid("preexisting cancellation marker"));
         }
         markers.create("ready")?;
-        Ok(StaticCancelTicket { markers })
+        Ok(StaticCancelTicket {
+            writer: self,
+            markers,
+        })
     }
 }
 #[cfg(test)]
@@ -245,6 +300,31 @@ mod tests {
         assert!(ticket.acknowledge_request().unwrap());
         assert!(ticket.acknowledge_request().unwrap());
         assert!(store.static_cancel_plan().unwrap().supervisor_acknowledged);
+        assert!(
+            !store
+                .static_cancel_plan()
+                .unwrap()
+                .direct_child_reaped_observed
+        );
+        assert!(
+            !store
+                .static_cancel_plan()
+                .unwrap()
+                .owned_job_empty_observed_before_close
+        );
+        assert!(ticket.record_stop_observation(false, true).is_err());
+        // A tampered orphan marker must not be repaired into a valid pair.
+        let orphan = ticket.markers.named("job-empty-before-close");
+        fs::create_dir(&orphan).unwrap();
+        assert!(store.static_cancel_plan().is_err());
+        assert!(ticket.record_stop_observation(true, true).is_err());
+        fs::remove_dir(&orphan).unwrap();
+        ticket.record_stop_observation(true, true).unwrap();
+        ticket.record_stop_observation(true, true).unwrap();
+        assert!(ticket.record_stop_observation(true, false).is_err());
+        let observed = store.static_cancel_plan().unwrap();
+        assert!(observed.direct_child_reaped_observed);
+        assert!(observed.owned_job_empty_observed_before_close);
         assert_eq!(store.events().unwrap(), events);
         assert!(!store.static_cancel_plan().unwrap().termination_proven);
         drop(writer);

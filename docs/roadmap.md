@@ -341,3 +341,6 @@ The exact [calibrated RSS retest](native-greeting-memory-2026-12-27.md) supplies
 The [differential CLI workflow](differential-cli.md) generalizes the fixed greeting verification path to digest-approved, existing zero-dependency translator drafts. It remains a separate native evidence protocol until shared worker/Studio state and acceptance contracts are agreed.
 
 The [contained Windows static cancellation request](static-cancel.md) is a partial v0.1.1 milestone: explicit digest approval, owning-supervisor acknowledgement, preserved unfinished journal, and a fresh recovery fixture. Full process-tree termination receipt, general cancellation and same-job resume remain open.
+
+
+The core-only [resource comparison](resource-pair-comparison.md), [lesson review](experience-store.md), [Job Object observation](static-cancel.md) and [string bundle assembly](bundle-string-assembly.md) advance v0.1.2, v0.1.3, v0.1.1 and v0.2 respectively, without closing milestone acceptance or shared producer/Studio review.

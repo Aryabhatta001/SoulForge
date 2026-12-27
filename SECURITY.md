@@ -133,3 +133,10 @@ The [calibrated RAM benchmark](docs/native-greeting-memory-2026-12-27.md) requir
 The [explicit differential CLI path](docs/differential-cli.md) requires digest approval of copied original and generated draft, uses separate inspected pinned offline sandboxes and a fixed zero-dependency lock, and exports only observed output and bounded Linux executable bytes under a second approval. No arbitrary host command, source mount, pull, implicit retry, job promotion or release authority. It assumes a trusted local daemon and workspace.
 
 The [contained static cancellation request](docs/static-cancel.md) binds exact workspace/start/source identity, requires explicit digest approval and never scans or kills a PID from another process. The owning supervisor requests kill-on-close and retains an unfinished journal if terminal state is unproven; local markers are observations, not authentication. No lock-clearing or same-job resume authority.
+
+
+Resource pair comparison accepts validated v1 evidence only. Local lesson review receipts bind exact canonical job and current evidence, never authorizing strategy execution. Owned Job Object accounting is observational, not authenticated termination. Static string-bundle assembly creates only a bounded, unverified source candidate; unsupported syntax or changed input fails closed.
+
+
+## Configuration review
+Treat review-bot findings as unverified until triaged. Never publish secrets or unreviewed code fixes. Changes to security boundaries, CI and repository-controlled configuration must go through a PR with failure tests and independent maintainer review. Deep scanner reports do not authorize executing code or modifying production state.

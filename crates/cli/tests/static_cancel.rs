@@ -148,6 +148,10 @@ leaf.wait()
     assert_eq!(store.events().unwrap(), before);
     let plan = store.static_cancel_plan().unwrap();
     assert!(plan.supervisor_acknowledged && plan.request_observed);
+    assert!(plan.direct_child_reaped_observed);
+    // A live contained worker spawned a leaf. Kill-on-close is still the
+    // fallback: never infer tree quiescence after the job handle closes.
+    assert!(!plan.owned_job_empty_observed_before_close);
     assert!(!plan.termination_proven && !plan.lock_observed);
     assert_eq!(
         fs::read(workspace.join("artifacts/job-demo/partial")).unwrap(),

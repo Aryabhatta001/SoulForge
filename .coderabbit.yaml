@@ -1,0 +1,35 @@
+version: 3
+language: en-US
+inheritance: true
+reviews:
+  behavior:
+    profile: assertive
+    auto_approvals:
+      enabled: false
+      allow_author_approval: false
+    status:
+      progress_updates: true
+    multi_repo_analysis:
+      automatic_linking_mode: disabled
+    merge_risk_instructions: >-
+      Flag correctness, race conditions, data loss, unsafe process or filesystem
+      handling, unverified release claims, and compatibility breaks across Rust
+      core, Python worker, Studio and versioned contracts. Bot review or green CI
+      is not human release approval.
+    security_risk_instructions: >-
+      Prioritize fail-closed input and artifact identity, symlinks and traversal,
+      sandbox and process isolation, approval, resource limits, redaction and
+      dependency provenance. Reject unverified lifecycle or termination claims.
+  auto_review:
+    enabled: true
+    incremental_review: true
+    drafts: false
+    pause_after_reviewed_commits: 5
+  output:
+    review_info: true
+    review_details: true
+    summary:
+      placement: walkthrough
+fun:
+  art: false
+  in_progress_fortune: false

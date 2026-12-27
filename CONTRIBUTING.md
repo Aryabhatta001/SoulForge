@@ -36,3 +36,16 @@ For interface changes, update the versioned examples and test each consumer.
 For security changes, document the trust boundary and test failure paths.
 Before a release, repeat the checks from a clean source copy, record limitations
 and rollback steps, and have Akshay record the release decision.
+
+
+## Pull-request-only contribution policy
+
+All changes to source, tests, documentation, CI, schemas, and repository-controlled settings (including CodeRabbit) must be made on a working branch and submitted through a pull request targeting main. Never push directly to main, force-push main, bypass review, or publish a stable release from an unreviewed commit.
+
+1. Synchronize with main and create a short-lived branch.
+2. Make a focused change, update the related Markdown documents, and run the local checks above.
+3. Open a pull request using the repository template. Include test evidence, scope, risk, and known limitations.
+4. Wait for both Windows and isolated GitHub Actions checks and a CodeRabbit review on the exact current PR head. Resolve findings or record evidence-based dispositions. CodeRabbit does not replace human review.
+5. Require independent human maintainer approval; for shared formats, consult each affected owner. Merge through GitHub only after checks and approval. No bot auto-approval or auto-merge.
+
+Repository settings that cannot be stored in Git (for example, GitHub rulesets or CodeRabbit service billing/permissions) require a documented proposal through a PR and an authorized repository administrator applying the reviewed change separately. Do not claim GitHub branch protection is active unless the live repository ruleset is verified.
