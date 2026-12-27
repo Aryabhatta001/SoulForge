@@ -1,0 +1,465 @@
+{
+  "clock": "CLOCK_MONOTONIC",
+  "memory": "Linux wait4 ru_maxrss KiB per child of small C launcher",
+  "calibration": {
+    "small": {
+      "elapsed_ns": 741600,
+      "peak_child_rss_kib": 588,
+      "exit": 0
+    },
+    "32_mib_touched": {
+      "elapsed_ns": 19621072,
+      "peak_child_rss_kib": 33356,
+      "exit": 0
+    }
+  },
+  "pairs": [
+    {
+      "pair": 1,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 14180744,
+        "peak_child_rss_kib": 9068,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 1964035,
+        "peak_child_rss_kib": 2008,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 2,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "python": {
+        "elapsed_ns": 15660757,
+        "peak_child_rss_kib": 8984,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 1175819,
+        "peak_child_rss_kib": 2052,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 3,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 12993764,
+        "peak_child_rss_kib": 8984,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 1112124,
+        "peak_child_rss_kib": 2016,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 4,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "python": {
+        "elapsed_ns": 12113849,
+        "peak_child_rss_kib": 8980,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 1079560,
+        "peak_child_rss_kib": 1972,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 5,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 12298287,
+        "peak_child_rss_kib": 8976,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 1012275,
+        "peak_child_rss_kib": 1956,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 6,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "python": {
+        "elapsed_ns": 11690233,
+        "peak_child_rss_kib": 9056,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 667703,
+        "peak_child_rss_kib": 1996,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 7,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 12024515,
+        "peak_child_rss_kib": 9040,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 869809,
+        "peak_child_rss_kib": 2016,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 8,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "python": {
+        "elapsed_ns": 11367450,
+        "peak_child_rss_kib": 9080,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 1013057,
+        "peak_child_rss_kib": 1980,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 9,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 11889806,
+        "peak_child_rss_kib": 9008,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 853128,
+        "peak_child_rss_kib": 1988,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 10,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "python": {
+        "elapsed_ns": 12323740,
+        "peak_child_rss_kib": 9056,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 666131,
+        "peak_child_rss_kib": 1952,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 11,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 11826959,
+        "peak_child_rss_kib": 8988,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 1940582,
+        "peak_child_rss_kib": 1996,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 12,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "python": {
+        "elapsed_ns": 11381106,
+        "peak_child_rss_kib": 9004,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 912870,
+        "peak_child_rss_kib": 2148,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 13,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 11195674,
+        "peak_child_rss_kib": 9084,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 1180046,
+        "peak_child_rss_kib": 1980,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 14,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "python": {
+        "elapsed_ns": 11620772,
+        "peak_child_rss_kib": 9080,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 644971,
+        "peak_child_rss_kib": 2116,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 15,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 13013535,
+        "peak_child_rss_kib": 8996,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 863738,
+        "peak_child_rss_kib": 1996,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 16,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "python": {
+        "elapsed_ns": 12390448,
+        "peak_child_rss_kib": 9064,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 758782,
+        "peak_child_rss_kib": 2040,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 17,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 12054198,
+        "peak_child_rss_kib": 9064,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 837620,
+        "peak_child_rss_kib": 2172,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 18,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "python": {
+        "elapsed_ns": 11683181,
+        "peak_child_rss_kib": 9064,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 1051979,
+        "peak_child_rss_kib": 1988,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 19,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 11668581,
+        "peak_child_rss_kib": 9068,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 901749,
+        "peak_child_rss_kib": 1996,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 20,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "python": {
+        "elapsed_ns": 11650831,
+        "peak_child_rss_kib": 9076,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 817332,
+        "peak_child_rss_kib": 2036,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    }
+  ],
+  "source_sha256": "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5",
+  "artifact_sha256": "33a9c1084c878fa94b863431bb3eb348c0f5079dc093ce44b9430f7f129384dc",
+  "artifact_bytes": 3939048,
+  "launcher_source_sha256": "51f066e2b0e3eb3b4ddd9b255d6bdc039cd312e521a45f68983715db262e1a47",
+  "launcher_sha256": "e56834240e7cb540e9ec7c54f1fb1d33a6d8badd65f490e595199ca0fc60cbe4",
+  "launcher_bytes": 779376,
+  "build_script_sha256": "7fbde26809524c1636d4b30bca80a066c8a3e6d3bbd6364079517a45057e822b",
+  "sandbox_observations": [
+    {
+      "label": "build",
+      "container_id": "7e7cb3bcfa29e81fd1cb1a00d3bf52f8112c301a73038d08b9032dfffd56a4c1",
+      "image": "sha256:7fa728f3678acf5980d5db70960cf8491aff9411976789086676bdf0c19db39e",
+      "entrypoint": "/bin/sh",
+      "command_sha256": "e99d3f9bcbda4e6170a951b953b13c7707b6ae55e432cb53089c087e492af9bb",
+      "network": "none",
+      "root_read_only": true,
+      "user": "65534:65534",
+      "pids": 64,
+      "memory_bytes": 805306368,
+      "nano_cpus": 1000000000,
+      "cap_drop": [
+        "ALL"
+      ],
+      "no_new_privileges": true,
+      "mounts": [],
+      "tmpfs": {
+        "/tmp": "rw,exec,nosuid,nodev,size=128m"
+      },
+      "exit_code": 0,
+      "removed_absent": true
+    },
+    {
+      "label": "benchmark",
+      "container_id": "2077e66a0af8d3b7455d67f0de8cb852e4becb67b20a572b0838db4fb819f18a",
+      "image": "sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534",
+      "entrypoint": "/usr/local/bin/python",
+      "command_sha256": "ff55e1e6ce0136ddb95cfae2d2e189e43ab9e6757579e7b0c397245c9c581772",
+      "network": "none",
+      "root_read_only": true,
+      "user": "65534:65534",
+      "pids": 64,
+      "memory_bytes": 268435456,
+      "nano_cpus": 1000000000,
+      "cap_drop": [
+        "ALL"
+      ],
+      "no_new_privileges": true,
+      "mounts": [],
+      "tmpfs": {
+        "/tmp": "rw,exec,nosuid,nodev,size=128m"
+      },
+      "exit_code": 0,
+      "removed_absent": true
+    }
+  ],
+  "scope": "20 alternating fresh-process starts in the same pinned Linux container; OS file caches not flushed; calibrated per-child wait4 RSS is a peak resident-set observation, not private bytes, tree memory or general benchmark.",
+  "medians": {
+    "python": {
+      "elapsed_ns": 11957160.5,
+      "peak_child_rss_kib": 9056.0
+    },
+    "rust": {
+      "elapsed_ns": 907309.5,
+      "peak_child_rss_kib": 1996.0
+    }
+  },
+  "memory_resolution_nonzero": true
+}

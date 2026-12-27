@@ -333,3 +333,7 @@ The scoped [native fixture evidence export](native-evidence-export.md) is implem
 The [exact native Linux binary export](native-binary-export.md) and [20-pair startup evidence](native-greeting-benchmark-2026-12-27.md) advance the v0.1 vertical slice. General/independent behavior and bounded repair, reliable memory/cold-start measures and team acceptance remain open.
 
 The [exact two-attempt native compile repair](native-bounded-repair.md) records a real E0308 failure, reviewed correction, exact binary parity and sandbox cleanup. This is the core fixed fixture repair observation, not general provider repair or integrated milestone acceptance.
+
+The explicit native Verify/Export entry points and [integrated native handoff manifest](native-handoff.md) connect the exact greeting build, binary and fixed repair evidence without changing the v1 worker protocol. General adapter support, negotiated verification state, shared deployment and formal milestone acceptance remain open.
+
+The exact [calibrated RSS retest](native-greeting-memory-2026-12-27.md) supplies nonzero measured per-child peak RSS and launch-to-exit timings for the fixed greeting. General private-byte/tree profiling and OS cold-cache comparison remain open.

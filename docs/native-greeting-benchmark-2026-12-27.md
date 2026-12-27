@@ -38,3 +38,5 @@ python -I -B docs/tools/native_greeting_benchmark.py --approve-20-pairs
 ```
 Only execute with permission for the original fixture and a safe idle Docker
 host. No general benchmark framework, cold-start or memory acceptance implied.
+
+Follow-up: the separately owner-approved [calibrated RAM retest](native-greeting-memory-2026-12-27.md) resolved the identical-RSS problem for this exact fixture. Do not pool runs or claim general memory/cold-cache evidence.

@@ -46,3 +46,5 @@ This closes only the fixed injected-failure repair observation for the exact
 greeting, not general provider/worker repair, process-tree cancellation,
 arbitrary application verification, user-approved release or milestone
 acceptance.
+
+After a successful bounded repair, [native handoff](native-handoff.md) consolidates the validated repair, binary and source/evidence receipts under one final human-reviewed export digest.

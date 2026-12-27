@@ -262,7 +262,14 @@ Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md),
 - [ ] Shared: [v0.1 development checkpoint](v0.1.md) remains HOLD pending formal integrated behavior, repair, benchmark, human export and independent acceptance.
 
 - [x] Akshay: exact [Linux greeting executable export](docs/native-binary-export.md), bounded bytes, prior artifact digest, explicit plan approval and receipt reinspection.
-- [x] Akshay: owner-approved [20-pair greeting startup comparison](docs/native-greeting-benchmark-2026-12-27.md), all stdout/exit checks pass. Application-memory, cold-start, general benchmark, bounded repair and shared acceptance remain open.
+- [x] Akshay: owner-approved [20-pair greeting startup comparison](docs/native-greeting-benchmark-2026-12-27.md), all stdout/exit checks pass. This first memory run was inconclusive; later calibrated exact retest and fixed repair are documented below. General benchmark, OS cold-cache startup and shared acceptance remain open.
 
 - [x] Akshay: exact [two-attempt native compile repair](docs/native-bounded-repair.md) passes a real E0308 failure and one reviewed correction with matching binary/stdout and checked cleanup, without modifying the job.
-- [ ] Shared: general provider/worker repair and integrated Studio acceptance, reliable application-memory/cold-start measurements and agreed release evidence remain open.
+- [ ] Shared: general provider/worker repair and integrated Studio acceptance, general private-memory/process-tree and OS cold-cache measurements and agreed release evidence remain open.
+
+- [x] Akshay: route native Verify and Export through the explicit reviewed digest option and publish the [integrated exact handoff](docs/native-handoff.md); actual pinned Docker end-to-end and tamper tests pass.
+- [ ] Akshay/shared: negotiate the general worker/Studio verification report, lifecycle and native job transition rather than reusing legacy timing or parity fields.
+
+- [x] Akshay: [calibrated exact greeting memory retest](docs/native-greeting-memory-2026-12-27.md) (20 pairs, all parity checks, real touched-allocation calibration, separated RSS observations). General resource methodology, cold-cache and shared acceptance remain open.
+
+- [x] Akshay: final exact export includes the [calibrated benchmark receipt](docs/native-handoff.md), validates all 20 pairs/medians, and binds 35 files under one explicit human-reviewed digest; actual Release isolated regression passed.

@@ -473,7 +473,7 @@ fn reviewed_native_single_fixture_matches_expected_and_cleans_up() {
     let plan = prepare_native_fixture(&f);
     let digest = plan["plan_sha256"].as_str().unwrap();
     let journal = f.store.events().unwrap();
-    let run = fixture_run(&f, digest, true);
+    let run = f.cli(&["verify", "demo", "--approve", "--native-sha256", digest]);
     assert!(run.status.success(), "{run:?}");
     let result: Value = serde_json::from_slice(&run.stdout).unwrap();
     assert_eq!(result["state"], "fixture_output_matched");
@@ -523,6 +523,7 @@ fn reviewed_native_single_fixture_matches_expected_and_cleans_up() {
     verify_evidence_export(&f);
     verify_binary_export(&f, &result);
     verify_repair(&f, &result);
+    verify_native_handoff(&f, &result);
     println!(
         "NATIVE_SINGLE_FIXTURE_RESULT {}",
         serde_json::to_string(&result).unwrap()
@@ -829,4 +830,164 @@ fn verify_repair(f: &Fixture, prior: &Value) {
         "NATIVE_REPAIR_RESULT {}",
         serde_json::to_string(&result).unwrap()
     );
+}
+
+#[test]
+fn native_handoff_requires_verified_chain_and_explicit_approval() {
+    let f = Fixture::new();
+    let plan = prepare_native_fixture(&f);
+    let journal = f.store.events().unwrap();
+    let digest = plan["plan_sha256"].as_str().unwrap();
+    let run = f.cli(&["verify", "demo", "--native-sha256", digest]);
+    assert!(!run.status.success());
+    let lock = f.store.writer().unwrap();
+    assert!(
+        !f.cli(&["verify", "demo", "--approve", "--native-sha256", digest])
+            .status
+            .success()
+    );
+    drop(lock);
+    assert!(
+        !f.cli(&[
+            "verify",
+            "demo",
+            "--approve",
+            "--native-sha256",
+            &"0".repeat(64)
+        ])
+        .status
+        .success()
+    );
+    assert!(
+        !f.cli(&["export", "demo", "--approve", "--native-sha256", digest])
+            .status
+            .success()
+    );
+    fs::write(
+        f.dir.path().join("benchmark.json"),
+        include_bytes!("../../../docs/native-greeting-memory-2026-12-27.json"),
+    )
+    .unwrap();
+    assert!(
+        !f.cli(&[
+            "native-handoff-plan",
+            "demo",
+            "--benchmark",
+            "benchmark.json"
+        ])
+        .status
+        .success()
+    );
+    assert!(!f.cli(&["native-handoff-status", "demo"]).status.success());
+    let root = f.workspace.join("artifacts/job-demo");
+    assert!(!root.join("native-handoff").exists());
+    assert!(!root.join("native-fixture-run").exists());
+    assert!(!root.join("verified.zip").exists());
+    assert_eq!(journal, f.store.events().unwrap());
+}
+
+fn verify_native_handoff(f: &Fixture, prior: &Value) {
+    let journal = f.store.events().unwrap();
+    let benchmark = include_bytes!("../../../docs/native-greeting-memory-2026-12-27.json");
+    fs::write(f.dir.path().join("benchmark.json"), benchmark).unwrap();
+    let plan = f.cli(&[
+        "native-handoff-plan",
+        "demo",
+        "--benchmark",
+        "benchmark.json",
+    ]);
+    assert!(plan.status.success(), "{plan:?}");
+    let plan: Value = serde_json::from_slice(&plan.stdout).unwrap();
+    assert_eq!(plan["manifest"]["state"], "local_native_handoff_only");
+    assert_eq!(plan["manifest"]["authority"], "none");
+    assert_eq!(
+        plan["manifest"]["executable_sha256"],
+        prior["artifact_sha256"]
+    );
+    assert_eq!(plan["manifest"]["files"].as_array().unwrap().len(), 35);
+    assert_eq!(plan["manifest"]["benchmark"]["pairs"], 20);
+    assert_eq!(
+        plan["manifest"]["benchmark"]["medians"]["rust"]["peak_child_rss_kib"],
+        1996.0
+    );
+    assert_eq!(
+        plan["manifest"]["benchmark"]["report_sha256"],
+        sha256(benchmark)
+    );
+    let digest = plan["manifest_sha256"].as_str().unwrap();
+    let root = f.workspace.join("artifacts/job-demo/native-handoff");
+    let export = |approved: bool, hash: &str| {
+        let mut args = vec![
+            "export",
+            "demo",
+            "--native-sha256",
+            hash,
+            "--benchmark",
+            "benchmark.json",
+        ];
+        if approved {
+            args.push("--approve");
+        }
+        f.cli(&args)
+    };
+    let status = || f.cli(&["native-handoff-status", "demo"]);
+    assert!(!export(false, digest).status.success());
+    assert!(!export(true, &"0".repeat(64)).status.success());
+    let lock = f.store.writer().unwrap();
+    assert!(!export(true, digest).status.success());
+    drop(lock);
+    assert!(!root.exists());
+    let benchmark_path = f.dir.path().join("benchmark.json");
+    let mut bad: Value = serde_json::from_slice(benchmark).unwrap();
+    bad["medians"]["rust"]["elapsed_ns"] = serde_json::json!(1);
+    fs::write(&benchmark_path, serde_json::to_vec(&bad).unwrap()).unwrap();
+    assert!(!export(true, digest).status.success());
+    assert!(!root.exists());
+    fs::write(&benchmark_path, benchmark).unwrap();
+    let out = export(true, digest);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(serde_json::from_slice::<Value>(&out.stdout).unwrap(), plan);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&status().stdout).unwrap(),
+        plan
+    );
+    assert!(!export(true, digest).status.success());
+    for entry in plan["manifest"]["files"].as_array().unwrap() {
+        let path = root.join(entry["path"].as_str().unwrap());
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(entry["bytes"], bytes.len());
+        assert_eq!(entry["sha256"], sha256(&bytes));
+    }
+    for name in [
+        "binary/soulforge-greeting-linux-x86_64",
+        "repair/diagnostic.jsonl",
+        "evidence/package/source.py",
+        "handoff-manifest.json",
+        "benchmark.json",
+    ] {
+        let path = root.join(name);
+        let original = fs::read(&path).unwrap();
+        fs::write(&path, b"changed").unwrap();
+        assert!(!status().status.success());
+        fs::write(&path, original).unwrap();
+    }
+    let extra = root.join("repair/extra");
+    fs::write(&extra, b"inert").unwrap();
+    assert!(!status().status.success());
+    fs::remove_file(extra).unwrap();
+    let upstream = f
+        .workspace
+        .join("artifacts/job-demo/native-repair-run/cleanup.json");
+    let original = fs::read(&upstream).unwrap();
+    fs::write(&upstream, b"changed").unwrap();
+    assert!(!status().status.success());
+    fs::write(&upstream, original).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&status().stdout).unwrap(),
+        plan
+    );
+    assert_eq!(journal, f.store.events().unwrap());
+    assert_eq!(f.store.project().unwrap().state, JobState::Drafted);
+    assert!(f.store.project().unwrap().verification.is_none());
+    println!("NATIVE_HANDOFF_MANIFEST {}", digest);
 }

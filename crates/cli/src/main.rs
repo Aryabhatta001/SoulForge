@@ -43,6 +43,12 @@ struct Review {
     /// Confirm review of the contract and generated source
     #[arg(long, required = true)]
     approve: bool,
+    /// Explicit native-only plan (verify) or handoff manifest (export) SHA-256
+    #[arg(long)]
+    native_sha256: Option<String>,
+    /// Reported exact calibrated RAM benchmark for native export only
+    #[arg(long, requires = "native_sha256")]
+    benchmark: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -417,6 +423,15 @@ enum Action {
     },
     /// Reconcile bounded repair diagnostic and retained fixture evidence
     NativeRepairStatus(Job),
+    /// Inspect the integrated native handoff manifest
+    NativeHandoffPlan {
+        #[command(flatten)]
+        job: Job,
+        #[arg(long)]
+        benchmark: PathBuf,
+    },
+    /// Reconcile the integrated native handoff and its original receipts
+    NativeHandoffStatus(Job),
     /// Translate supported string programs into a Rust source draft
     Draft(Job),
     /// Show the Python source, the Rust draft and the expected output for reading
@@ -1170,8 +1185,36 @@ fn run_cli() -> ExitCode {
         }),
         Action::Draft(job) => worker(JobAction::Draft, job, false),
         Action::Review(job) => inspect(&job, |store| view::review(&job, &store)),
-        Action::Verify(review) => worker(JobAction::Verify, review.job, review.approve),
-        Action::Export(review) => worker(JobAction::Export, review.job, review.approve),
+        Action::NativeHandoffPlan {job, benchmark} => inspect(&job, |store| {
+            let result = store.native_handoff_plan(&benchmark).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::NativeHandoffStatus(job) => inspect(&job, |store| {
+            let result = store.native_handoff_status().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::Verify(review) => match review.native_sha256 {
+            Some(digest) => inspect(&review.job, |store| {
+                if review.benchmark.is_some() {
+                    return Err("--benchmark is only for native export".into());
+                }
+                let result = store.verify_native_fixture(review.approve, &digest).map_err(|e| e.to_string())?;
+                println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+                Ok(())
+            }),
+            None => worker(JobAction::Verify, review.job, review.approve),
+        },
+        Action::Export(review) => match review.native_sha256 {
+            Some(digest) => inspect(&review.job, |store| {
+                                let benchmark = review.benchmark.as_ref().ok_or("--benchmark is required for native export")?;
+                let result = store.export_native_handoff(review.approve, &digest, benchmark).map_err(|e| e.to_string())?;
+                println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+                Ok(())
+            }),
+            None => worker(JobAction::Export, review.job, review.approve),
+        },
     };
     result.unwrap_or_else(|message| {
         if view::is_person() {

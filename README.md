@@ -331,3 +331,9 @@ After verified local evidence export, use `native-binary-export-plan`, `export-n
 ### Bounded native greeting repair
 
 After exact native binary export, use `native-repair-plan`, `verify-native-repair --approve --plan-sha256 SHA`, and `native-repair-status` with the job ID. See [exact bounded repair](docs/native-bounded-repair.md). A fixed type-mismatch compile failure is followed by one approved correction in isolated Docker; no general repair authority.
+
+### Integrated exact native Verify and Export
+
+Review the existing native fixture plan and use `verify ID --approve --native-sha256 PLAN_SHA` for the pinned offline native runner. After the exact evidence, binary and bounded-repair steps, review `native-handoff-plan ID --benchmark REPORT.json`; `export ID --approve --native-sha256 MANIFEST_SHA --benchmark REPORT.json` creates a single local 35-file handoff including consistent calibrated benchmark evidence. Recheck with `native-handoff-status ID`. See [native handoff workflow](docs/native-handoff.md). The explicit native path is separate from the unchanged legacy worker and does not promote the v1 job.
+
+The separately approved [calibrated 20-pair memory retest](docs/native-greeting-memory-2026-12-27.md) measured 13.18x median fresh-process startup and 77.96% lower child peak RSS for the exact greeting only; it is not a general performance or cold-cache claim.

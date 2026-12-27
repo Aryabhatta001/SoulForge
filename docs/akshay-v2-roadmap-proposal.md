@@ -33,3 +33,5 @@ Current checkpoint is the native single-job fixture path, described in
 formal acceptance state are unchanged. Shared consumer approvals,
 representative fixtures and release sign-off cannot be inferred from Akshay's
 local work.
+
+Current local V0.1 evidence: [integrated exact native handoff](native-handoff.md) and [calibrated exact 20-pair memory retest](native-greeting-memory-2026-12-27.md). These do not close generalized worker/Studio contracts, lifecycle and cold-cache profiling, or formal acceptance. The post-V1.0 lines above remain only proposed.

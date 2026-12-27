@@ -35,3 +35,5 @@ covers the same binary SHA. It is supporting startup evidence, not a general
 memory or application performance acceptance test.
 
 After successful local binary export, the [bounded native repair fixture](native-bounded-repair.md) can reproduce one exact compiler failure and reviewed repair, requiring matching artifact hash and separate approval before running. Export and prior receipts remain immutable.
+
+For the complete local exact fixture handoff, use the [integrated export workflow](native-handoff.md) after binary verification and bounded repair; it copies the reviewed bytes rather than executing them again.

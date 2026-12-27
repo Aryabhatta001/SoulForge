@@ -76,3 +76,7 @@ Akshay owns the local [native fixture evidence export](docs/native-evidence-expo
 Akshay owns the [exact Linux binary export](docs/native-binary-export.md) and local benchmark observation. Integrated shared repair, benchmark methodology, Studio/user approval workflow and final acceptance remain shared/assigned work.
 
 Akshay owns the exact native [two-attempt repair](docs/native-bounded-repair.md) core/CLI. Rudraraj retains general provider/worker repair and Rehan retains Studio/independent integration ownership. Formal v0.1 remains HOLD.
+
+Akshay owns the [native handoff manifest and explicit native Verify/Export routing](docs/native-handoff.md). Rudraraj and Rehan retain general worker and Studio integration/acceptance. The local native handoff does not establish shared contract approval.
+
+Akshay owns the exact calibrated greeting benchmark tooling and raw evidence; generalized process-tree resource metrics and independent Studio verification remain shared work.
