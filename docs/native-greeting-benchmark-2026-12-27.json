@@ -1,0 +1,450 @@
+{
+  "clock": "perf_counter_ns",
+  "memory": "Linux wait4 ru_maxrss KiB (per child; includes pre-exec effects)",
+  "python": "3.13.18",
+  "pairs": [
+    {
+      "pair": 1,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 14979226,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 1851457,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 2,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "rust": {
+        "elapsed_ns": 1038974,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "python": {
+        "elapsed_ns": 12170757,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 3,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 12499471,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 1092834,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 4,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "rust": {
+        "elapsed_ns": 823754,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "python": {
+        "elapsed_ns": 11968412,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 5,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 12512463,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 969525,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 6,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "rust": {
+        "elapsed_ns": 920484,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "python": {
+        "elapsed_ns": 12191186,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 7,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 13681301,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 866503,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 8,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "rust": {
+        "elapsed_ns": 885058,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "python": {
+        "elapsed_ns": 11702225,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 9,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 12361523,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 750307,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 10,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "rust": {
+        "elapsed_ns": 790862,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "python": {
+        "elapsed_ns": 12543162,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 11,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 13147656,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 843581,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 12,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "rust": {
+        "elapsed_ns": 756658,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "python": {
+        "elapsed_ns": 11443073,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 13,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 12446613,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 930292,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 14,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "rust": {
+        "elapsed_ns": 969946,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "python": {
+        "elapsed_ns": 18085399,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 15,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 12213327,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 1095139,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 16,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "rust": {
+        "elapsed_ns": 816079,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "python": {
+        "elapsed_ns": 12574529,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 17,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 12398884,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 855442,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 18,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "rust": {
+        "elapsed_ns": 650371,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "python": {
+        "elapsed_ns": 12362155,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 19,
+      "order": [
+        "python",
+        "rust"
+      ],
+      "python": {
+        "elapsed_ns": 12657002,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "rust": {
+        "elapsed_ns": 894635,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    },
+    {
+      "pair": 20,
+      "order": [
+        "rust",
+        "python"
+      ],
+      "rust": {
+        "elapsed_ns": 850233,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      },
+      "python": {
+        "elapsed_ns": 13248484,
+        "peak_child_rss_kib": 26832,
+        "exit": 0,
+        "stdout_sha256": "a4f65dc00d017e15f14c088933c13d1fe20af0db6af04d007b1eca2d3ae7efe9"
+      }
+    }
+  ],
+  "source_sha256": "03205cda70fd2dc5ce086e76d6c70c79ecfc992a9a06ca9d2f11b43f711a75d5",
+  "artifact_sha256": "33a9c1084c878fa94b863431bb3eb348c0f5079dc093ce44b9430f7f129384dc",
+  "artifact_bytes": 3939048,
+  "build_script_sha256": "e7e1c76813bfdf20a33d04990d42cf7ac654be6b139c0a13ac8588cfd9317ee9",
+  "sandbox_observations": [
+    {
+      "label": "build",
+      "container_id": "b4ecea37b9620c12d0b6c0581d9baaf2432c804322225c7a8af3053a9188db8e",
+      "image": "sha256:7fa728f3678acf5980d5db70960cf8491aff9411976789086676bdf0c19db39e",
+      "entrypoint": "/bin/sh",
+      "command_sha256": "3f23dda5da0f2dae6bccba0f1382d55b06ed3411151dbe2aeb493ccc1ccdf030",
+      "network": "none",
+      "root_read_only": true,
+      "user": "65534:65534",
+      "pids": 64,
+      "memory_bytes": 805306368,
+      "nano_cpus": 1000000000,
+      "cap_drop": [
+        "ALL"
+      ],
+      "no_new_privileges": true,
+      "mounts": [],
+      "tmpfs": {
+        "/tmp": "rw,exec,nosuid,nodev,size=128m"
+      },
+      "exit_code": 0,
+      "removed_absent": true
+    },
+    {
+      "label": "benchmark",
+      "container_id": "f6a0242fce58bd71defa186e7a048bd34704ef2ff6aac45d2d6b1141e1cbafa0",
+      "image": "sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534",
+      "entrypoint": "/usr/local/bin/python",
+      "command_sha256": "a1a445418233766efe6c574628cbaca6f11b82629b5eed576a343bc8f5c90937",
+      "network": "none",
+      "root_read_only": true,
+      "user": "65534:65534",
+      "pids": 64,
+      "memory_bytes": 268435456,
+      "nano_cpus": 1000000000,
+      "cap_drop": [
+        "ALL"
+      ],
+      "no_new_privileges": true,
+      "mounts": [],
+      "tmpfs": {
+        "/tmp": "rw,exec,nosuid,nodev,size=128m"
+      },
+      "exit_code": 0,
+      "removed_absent": true
+    }
+  ],
+  "scope": "Same isolated Linux container, 20 alternating warm-ish per-process startup pairs, no cold cache flush; wait4 child RSS includes spawn effects; not general performance or release acceptance.",
+  "medians": {
+    "python": {
+      "elapsed_ns": 12473042.0,
+      "peak_child_rss_kib": 26832.0
+    },
+    "rust": {
+      "elapsed_ns": 875780.5,
+      "peak_child_rss_kib": 26832.0
+    }
+  }
+}

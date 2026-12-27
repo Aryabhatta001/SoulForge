@@ -391,6 +391,19 @@ enum Action {
     },
     /// Reconcile exported evidence against the current verified fixture
     NativeEvidenceExportStatus(Job),
+    /// Inspect an exact Linux greeting executable export plan
+    NativeBinaryExportPlan(Job),
+    /// Rebuild and retain only the exact previously verified Linux greeting
+    ExportNativeBinary {
+        #[command(flatten)]
+        job: Job,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        plan_sha256: String,
+    },
+    /// Recheck local executable and retained receipts
+    NativeBinaryExportStatus(Job),
     /// Translate supported string programs into a Rust source draft
     Draft(Job),
     /// Show the Python source, the Rust draft and the expected output for reading
@@ -1109,6 +1122,21 @@ fn run_cli() -> ExitCode {
         }),
         Action::NativeEvidenceExportStatus(job) => inspect(&job, |store| {
             let result = store.native_evidence_export_status().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::NativeBinaryExportPlan(job) => inspect(&job, |store| {
+            let result = store.native_binary_export_plan().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::ExportNativeBinary { job, approve, plan_sha256 } => inspect(&job, |store| {
+            let result = store.export_native_binary(approve, &plan_sha256).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::NativeBinaryExportStatus(job) => inspect(&job, |store| {
+            let result = store.native_binary_export_status().map_err(|e| e.to_string())?;
             println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
             Ok(())
         }),

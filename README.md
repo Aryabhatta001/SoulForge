@@ -323,3 +323,7 @@ See [native single-job verification](docs/native-single-fixture.md).
 ### Native fixture evidence export
 
 After exact native fixture verification, use `native-evidence-export-plan`, `export-native-evidence --approve --manifest-sha256 SHA`, and `native-evidence-export-status` with the job ID. See [local evidence export](docs/native-evidence-export.md) and [v0.1 development checkpoint](v0.1.md). No executable or release authority.
+
+### Exact native Linux executable export
+
+After verified local evidence export, use `native-binary-export-plan`, `export-native-binary --approve --plan-sha256 SHA`, and `native-binary-export-status` with the same job ID. See [binary export](docs/native-binary-export.md) and [20-pair greeting benchmark](docs/native-greeting-benchmark-2026-12-27.md). Only the previously verified Linux x86-64 greeting; not a general release.

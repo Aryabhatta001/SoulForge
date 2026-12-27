@@ -72,3 +72,5 @@ Studio and independent verification responsibilities. No shared contract or
 version gate is accepted by this narrow fixture checkpoint.
 
 Akshay owns the local [native fixture evidence export](docs/native-evidence-export.md) core/CLI. The [v0.1 checkpoint report](v0.1.md) distinguishes scoped tests from shared milestone acceptance; teammate responsibilities are unchanged.
+
+Akshay owns the [exact Linux binary export](docs/native-binary-export.md) and local benchmark observation. Integrated shared repair, benchmark methodology, Studio/user approval workflow and final acceptance remain shared/assigned work.

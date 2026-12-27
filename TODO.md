@@ -260,3 +260,6 @@ Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md),
 
 - [x] Akshay: implement [exact local native fixture evidence export](docs/native-evidence-export.md) with digest approval, lock, exclusive destination, exact source/receipt hashes and status tamper rejection. General Verify/Export remains open.
 - [ ] Shared: [v0.1 development checkpoint](v0.1.md) remains HOLD pending formal integrated behavior, repair, benchmark, human export and independent acceptance.
+
+- [x] Akshay: exact [Linux greeting executable export](docs/native-binary-export.md), bounded bytes, prior artifact digest, explicit plan approval and receipt reinspection.
+- [x] Akshay: owner-approved [20-pair greeting startup comparison](docs/native-greeting-benchmark-2026-12-27.md), all stdout/exit checks pass. Application-memory, cold-start, general benchmark, bounded repair and shared acceptance remain open.

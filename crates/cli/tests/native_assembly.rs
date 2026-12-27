@@ -521,6 +521,7 @@ fn reviewed_native_single_fixture_matches_expected_and_cleans_up() {
     assert_eq!(f.store.project().unwrap().state, JobState::Drafted);
     assert!(f.store.project().unwrap().verification.is_none());
     verify_evidence_export(&f);
+    verify_binary_export(&f, &result);
     println!(
         "NATIVE_SINGLE_FIXTURE_RESULT {}",
         serde_json::to_string(&result).unwrap()
@@ -631,4 +632,107 @@ fn verify_evidence_export(f: &Fixture) {
     );
     assert_eq!(journal, f.store.events().unwrap());
     println!("NATIVE_EVIDENCE_EXPORT {}", digest);
+}
+
+#[test]
+fn native_binary_export_refuses_without_prior_verified_evidence() {
+    let f = Fixture::new();
+    prepare_native_fixture(&f);
+    let journal = f.store.events().unwrap();
+    assert!(
+        !f.cli(&["native-binary-export-plan", "demo"])
+            .status
+            .success()
+    );
+    assert!(
+        !f.cli(&[
+            "export-native-binary",
+            "demo",
+            "--approve",
+            "--plan-sha256",
+            &"0".repeat(64)
+        ])
+        .status
+        .success()
+    );
+    assert!(
+        !f.workspace
+            .join("artifacts/job-demo/native-binary-export")
+            .exists()
+    );
+    assert!(
+        !f.cli(&["native-binary-export-status", "demo"])
+            .status
+            .success()
+    );
+    assert_eq!(journal, f.store.events().unwrap());
+}
+
+fn verify_binary_export(f: &Fixture, prior: &Value) {
+    let journal = f.store.events().unwrap();
+    let plan = f.cli(&["native-binary-export-plan", "demo"]);
+    assert!(plan.status.success(), "{plan:?}");
+    let plan: Value = serde_json::from_slice(&plan.stdout).unwrap();
+    let hash = plan["plan_sha256"].as_str().unwrap();
+    assert_eq!(
+        plan["plan"]["expected_artifact_sha256"],
+        prior["artifact_sha256"]
+    );
+    assert_eq!(plan["plan"]["authority"], "none");
+    let export = |approved: bool, digest: &str| {
+        let mut args = vec!["export-native-binary", "demo", "--plan-sha256", digest];
+        if approved {
+            args.push("--approve");
+        }
+        f.cli(&args)
+    };
+    let base = f.workspace.join("artifacts/job-demo/native-binary-export");
+    let status = || f.cli(&["native-binary-export-status", "demo"]);
+    assert!(!export(false, hash).status.success());
+    assert!(!export(true, &"0".repeat(64)).status.success());
+    let lock = f.store.writer().unwrap();
+    assert!(!export(true, hash).status.success());
+    drop(lock);
+    assert!(!base.exists());
+    let out = export(true, hash);
+    assert!(out.status.success(), "{out:?}");
+    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(result["plan"], plan);
+    assert_eq!(
+        result["fixture"]["artifact_sha256"],
+        prior["artifact_sha256"]
+    );
+    assert_eq!(result["fixture"]["stdout_sha256"], prior["stdout_sha256"]);
+    assert_eq!(result["fixture"]["exit_code"], 0);
+    let artifact = base.join("soulforge-greeting-linux-x86_64");
+    let bytes = fs::read(&artifact).unwrap();
+    assert_eq!(sha256(&bytes), prior["artifact_sha256"].as_str().unwrap());
+    assert_eq!(result["artifact_bytes"], bytes.len());
+    assert_eq!(&bytes[..7], b"\x7fELF\x02\x01\x01");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&status().stdout).unwrap(),
+        result
+    );
+    assert!(!export(true, hash).status.success());
+    fs::write(&artifact, b"changed").unwrap();
+    assert!(!status().status.success());
+    fs::write(&artifact, bytes).unwrap();
+    let extra = base.join("extra");
+    fs::write(&extra, b"inert").unwrap();
+    assert!(!status().status.success());
+    fs::remove_file(extra).unwrap();
+    let receipt = base.join("cleanup.json");
+    let exact = fs::read(&receipt).unwrap();
+    fs::write(&receipt, b"changed").unwrap();
+    assert!(!status().status.success());
+    fs::write(&receipt, exact).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&status().stdout).unwrap(),
+        result
+    );
+    assert_eq!(journal, f.store.events().unwrap());
+    println!(
+        "NATIVE_BINARY_EXPORT {}",
+        serde_json::to_string(&result).unwrap()
+    );
 }

@@ -121,3 +121,5 @@ terminal state and removal/absence receipts are checked; incomplete or changed
 evidence is not promoted. Trusted local workspace/daemon remains required.
 
 The [native fixture evidence export](docs/native-evidence-export.md) copies only fixed package and validated receipt paths under digest approval and a writer lock. No Docker configuration, executable, arbitrary path or subprocess. The export manifest is last; status rejects stale or altered evidence and unexpected/reparse entries. Trusted local workspace/daemon remains required.
+
+The [exact Linux binary path](docs/native-binary-export.md) permits only previously verified fixed greeting bytes and explicitly approved plan; a distinct command in the same inspected offline sandbox streams at most 8 MiB of binary output. SHA and ELF identity, prior evidence, cleanup, exclusive files and result identities are checked. No arbitrary executable or host execution/release authority.

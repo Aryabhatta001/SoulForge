@@ -329,3 +329,5 @@ core milestones for review, not accepted product requirements or authorization
 to advance before earlier gates close.
 
 The scoped [native fixture evidence export](native-evidence-export.md) is implemented locally. See [v0.1 development checkpoint](../v0.1.md). Formal v0.1 acceptance remains HOLD; no general executable export or performance gate has been closed.
+
+The [exact native Linux binary export](native-binary-export.md) and [20-pair startup evidence](native-greeting-benchmark-2026-12-27.md) advance the v0.1 vertical slice. General/independent behavior and bounded repair, reliable memory/cold-start measures and team acceptance remain open.

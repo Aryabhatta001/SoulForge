@@ -112,7 +112,7 @@ impl Capture {
         self.code == Some(0) && !self.truncated && !self.timed_out
     }
 }
-fn drain(mut pipe: impl Read) -> io::Result<(Vec<u8>, bool)> {
+fn drain(mut pipe: impl Read, limit: usize) -> io::Result<(Vec<u8>, bool)> {
     let mut bytes = Vec::new();
     let mut buf = [0; 1024];
     let mut overflow = false;
@@ -121,13 +121,22 @@ fn drain(mut pipe: impl Read) -> io::Result<(Vec<u8>, bool)> {
         if n == 0 {
             break;
         }
-        let count = n.min(OUTPUT_CAP.saturating_sub(bytes.len()));
+        let count = n.min(limit.saturating_sub(bytes.len()));
         bytes.extend_from_slice(&buf[..count]);
         overflow |= count < n;
     }
     Ok((bytes, overflow))
 }
 fn docker(config: &Path, args: &[&str], data: &[u8], timeout: u64) -> io::Result<Capture> {
+    docker_capture(config, args, data, timeout, OUTPUT_CAP)
+}
+fn docker_capture(
+    config: &Path,
+    args: &[&str],
+    data: &[u8],
+    timeout: u64,
+    stdout_limit: usize,
+) -> io::Result<Capture> {
     let mut child = docker_command(config)?
         .args(args)
         .stdin(Stdio::piped())
@@ -148,8 +157,8 @@ fn docker(config: &Path, args: &[&str], data: &[u8], timeout: u64) -> io::Result
         .ok_or_else(|| invalid("Docker stderr unavailable"))?;
     let data = data.to_vec();
     let write = thread::spawn(move || stdin.write_all(&data));
-    let out = thread::spawn(move || drain(stdout));
-    let err = thread::spawn(move || drain(stderr));
+    let out = thread::spawn(move || drain(stdout, stdout_limit));
+    let err = thread::spawn(move || drain(stderr, OUTPUT_CAP));
     let deadline = Instant::now() + Duration::from_secs(timeout);
     let mut timed_out = false;
     let status = loop {
@@ -327,7 +336,11 @@ fn cleanup_absent(config: &Path, id: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn output_hash(out: &Capture, executable: &str) -> io::Result<String> {
+fn output_hash<'a>(
+    out: &'a Capture,
+    executable: &str,
+    expected_binary: Option<&str>,
+) -> io::Result<(String, Option<&'a [u8]>)> {
     if !out.ok() || !out.stderr.is_empty() {
         return Err(invalid(
             "Fixture build or execution failed or output was truncated",
@@ -341,10 +354,19 @@ fn output_hash(out: &Capture, executable: &str) -> io::Result<String> {
     let Some(hash) = line.strip_suffix(&suffix) else {
         return Err(invalid("Fixture artifact hash report differs"));
     };
-    if !digest(hash) || &out.stdout[newline + 1..] != EXPECTED {
+    let tail = &out.stdout[newline + 1..];
+    if !digest(hash) || !tail.starts_with(EXPECTED) {
         return Err(invalid("Fixture expected output differs"));
     }
-    Ok(hash.into())
+    let extra = &tail[EXPECTED.len()..];
+    match expected_binary {
+        Some(expected) if hash == expected => {
+            validate_export_binary(extra, expected)?;
+            Ok((hash.into(), Some(extra)))
+        }
+        None if extra.is_empty() => Ok((hash.into(), None)),
+        _ => Err(invalid("Fixture artifact or trailing output differs")),
+    }
 }
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -384,6 +406,7 @@ pub fn verify_fixture(
         expected_plan,
         &FILES,
         "soulforge-bundle-greeting",
+        None,
         || Ok(fixture_plan(workspace, id)?.plan_sha256),
     )
 }
@@ -397,6 +420,7 @@ fn run_fixture(
     expected_plan: &str,
     files: &[(&str, &[u8])],
     executable: &str,
+    expected_binary: Option<&str>,
     current_plan: impl Fn() -> io::Result<String>,
 ) -> io::Result<FixtureResult> {
     if !approved || expected_plan != current_plan()? {
@@ -427,7 +451,11 @@ fn run_fixture(
             "Pinned cached Rust image unavailable; no container created",
         ));
     }
-    let command = script(files, executable);
+    let command = if expected_binary.is_some() {
+        export_script(files, executable)
+    } else {
+        script(files, executable)
+    };
     let label = format!("soulforge.fixture.run={run_id}");
     let created = docker(
         &config,
@@ -504,7 +532,18 @@ fn run_fixture(
         .iter()
         .flat_map(|(_, b)| b.iter().copied())
         .collect::<Vec<_>>();
-    let run = docker(&config, &["start", "-a", "-i", &container_id], &input, 60);
+    let limit = if expected_binary.is_some() {
+        BINARY_CAP + OUTPUT_CAP
+    } else {
+        OUTPUT_CAP
+    };
+    let run = docker_capture(
+        &config,
+        &["start", "-a", "-i", &container_id],
+        &input,
+        60,
+        limit,
+    );
     let mut terminal = inspect(&config, &container_id, &run_id);
     if terminal.is_err() {
         // Stop only the exact created and inspected owned ID. Never force-remove.
@@ -522,10 +561,10 @@ fn run_fixture(
     };
     let terminal_bytes = json(&terminal)?;
     write_new(&path.join("terminal.json"), &terminal_bytes)?;
-    let artifact = match run
+    let (artifact, binary) = match run
         .as_ref()
         .ok()
-        .and_then(|r| output_hash(r, executable).ok())
+        .and_then(|r| output_hash(r, executable, expected_binary).ok())
     {
         Some(a) if terminal.exit_code == 0 && terminal.status == "exited" => a,
         _ => {
@@ -573,6 +612,17 @@ fn run_fixture(
     if !matches!(current_plan(), Ok(digest) if digest == expected_plan) {
         fail(path, "plan_changed_after_cleanup", true)?;
         return Err(invalid("Fixture evidence changed after cleanup"));
+    }
+    if let Some(bytes) = binary {
+        write_new(&path.join(BINARY_FILE), bytes)?;
+        validate_export_binary(
+            &read_file(&path.join(BINARY_FILE), BINARY_CAP)?,
+            &result.artifact_sha256,
+        )?;
+    }
+    if !matches!(current_plan(), Ok(digest) if digest == expected_plan) {
+        fail(path, "plan_changed_before_result", true)?;
+        return Err(invalid("Fixture evidence changed before final result"));
     }
     write_new(&path.join("result.json"), &json(&result)?)?;
     read_fixture_result(path, expected_plan, &command)
@@ -722,6 +772,7 @@ impl JobStore {
             expected_plan,
             &files,
             "soulforge-greeting",
+            None,
             || Ok(self.native_fixture_plan()?.plan_sha256),
         )
     }
@@ -744,6 +795,159 @@ impl JobStore {
             ));
         }
         Ok(result)
+    }
+}
+
+const BINARY_FILE: &str = "soulforge-greeting-linux-x86_64";
+const BINARY_CAP: usize = 8 * 1024 * 1024;
+
+fn export_script(files: &[(&str, &[u8])], executable: &str) -> String {
+    let mut command = script(files, executable);
+    command.push_str(&format!("cat /tmp/target/debug/{executable}\n"));
+    command
+}
+
+fn validate_export_binary(bytes: &[u8], expected: &str) -> io::Result<()> {
+    if bytes.len() < 64
+        || bytes.len() > BINARY_CAP
+        || &bytes[..7] != b"\x7fELF\x02\x01\x01"
+        || bytes[18..20] != [0x3e, 0]
+        || !matches!(u16::from_le_bytes([bytes[16], bytes[17]]), 2 | 3)
+        || sha256(bytes) != expected
+    {
+        return Err(invalid("Exact Linux x86-64 executable identity differs"));
+    }
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct NativeBinaryExportPlan {
+    plan_sha256: String,
+    plan: serde_json::Value,
+}
+
+#[derive(Serialize)]
+pub struct NativeBinaryExportResult {
+    plan: NativeBinaryExportPlan,
+    fixture: FixtureResult,
+    artifact_bytes: usize,
+    artifact_name: &'static str,
+    qualification: &'static str,
+}
+
+impl JobStore {
+    fn capture_binary_export(&self) -> io::Result<(NativeBinaryExportPlan, String, String)> {
+        let (fixture_plan, cargo) = self.native_fixture_capture()?;
+        let prior = self.native_fixture_status()?;
+        let evidence = self.native_evidence_export_status()?;
+        let evidence = serde_json::to_value(evidence).map_err(invalid)?;
+        let evidence_digest = evidence["manifest_sha256"]
+            .as_str()
+            .ok_or_else(|| invalid("missing evidence manifest"))?;
+        let files = [
+            ("Cargo.toml", cargo.as_bytes()),
+            ("Cargo.lock", SINGLE_LOCK),
+            ("src/main.rs", SINGLE_RUST),
+        ];
+        if prior.plan_sha256 != fixture_plan.plan_sha256 {
+            return Err(invalid("Prior native fixture plan differs"));
+        }
+        let plan = serde_json::json!({
+            "version":"1", "authority":"none",
+            "protocol":"docker-local-exact-linux-greeting-binary-export-v1",
+            "job_id":fixture_plan.plan.job_id,
+            "revision":fixture_plan.plan.revision,
+            "fixture_plan_sha256":fixture_plan.plan_sha256,
+            "prior_fixture_result_sha256":sha256(&json(&prior)?),
+            "evidence_manifest_sha256":evidence_digest,
+            "expected_artifact_sha256":prior.artifact_sha256,
+            "command_sha256":sha256(export_script(&files,"soulforge-greeting").as_bytes()),
+            "image_id":IMAGE, "artifact_name":BINARY_FILE, "max_artifact_bytes":BINARY_CAP,
+            "qualification":"Exact Linux x86-64 greeting only; explicit local export approval required; no arbitrary source, Windows executable, installation, general Verify/Export or release."
+        });
+        let plan_sha256 = sha256(&json(&plan)?);
+        Ok((
+            NativeBinaryExportPlan { plan_sha256, plan },
+            cargo,
+            prior.artifact_sha256,
+        ))
+    }
+
+    pub fn native_binary_export_plan(&self) -> io::Result<NativeBinaryExportPlan> {
+        Ok(self.capture_binary_export()?.0)
+    }
+
+    pub fn export_native_binary(
+        &self,
+        approved: bool,
+        expected: &str,
+    ) -> io::Result<NativeBinaryExportResult> {
+        if !approved {
+            return Err(invalid("Explicit binary export approval required"));
+        }
+        let _writer = self.writer()?;
+        let (plan, cargo, artifact) = self.capture_binary_export()?;
+        if plan.plan_sha256 != expected {
+            return Err(invalid("Reviewed binary export plan differs"));
+        }
+        let files = [
+            ("Cargo.toml", cargo.as_bytes()),
+            ("Cargo.lock", SINGLE_LOCK),
+            ("src/main.rs", SINGLE_RUST),
+        ];
+        run_fixture(
+            &self.artifacts.join("native-binary-export"),
+            approved,
+            expected,
+            &files,
+            "soulforge-greeting",
+            Some(&artifact),
+            || Ok(self.native_binary_export_plan()?.plan_sha256),
+        )?;
+        self.native_binary_export_status()
+    }
+
+    pub fn native_binary_export_status(&self) -> io::Result<NativeBinaryExportResult> {
+        let (plan, cargo, artifact) = self.capture_binary_export()?;
+        let files = [
+            ("Cargo.toml", cargo.as_bytes()),
+            ("Cargo.lock", SINGLE_LOCK),
+            ("src/main.rs", SINGLE_RUST),
+        ];
+        let path = self.artifacts.join("native-binary-export");
+        super::exact_directory_entries(
+            &path,
+            &[
+                "started.json",
+                "container.json",
+                "sandbox.json",
+                "terminal.json",
+                "cleanup.json",
+                "result.json",
+                "docker-config",
+                BINARY_FILE,
+            ],
+        )?;
+        super::exact_directory_entries(&path.join("docker-config"), &[])?;
+        let fixture = read_fixture_result(
+            &path,
+            &plan.plan_sha256,
+            &export_script(&files, "soulforge-greeting"),
+        )?;
+        let bytes = read_file(&path.join(BINARY_FILE), BINARY_CAP)?;
+        validate_export_binary(&bytes, &artifact)?;
+        if fixture.artifact_sha256 != artifact
+            || self.native_binary_export_plan()?.plan_sha256 != plan.plan_sha256
+        {
+            return Err(invalid("Binary export result differs from prior evidence"));
+        }
+        Ok(NativeBinaryExportResult {
+            plan,
+            fixture,
+            artifact_bytes: bytes.len(),
+            artifact_name: BINARY_FILE,
+            qualification: "Verified exact local Linux x86-64 greeting bytes, not a general export, signed binary, installer or release.",
+        })
     }
 }
 
