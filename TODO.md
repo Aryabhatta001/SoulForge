@@ -277,3 +277,17 @@ Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md),
 - [x] Akshay: implement generalized digest-approved [differential Verify/Export](docs/differential-cli.md) for supported single-file zero-dependency translator drafts; two independent newly authored sample programs produced matching real Python/Rust output and verified 23-file exports. 264 ordinary test executions passed. The additional explicit Release mismatch test passed: wrong-original and wrong-rust outputs both failed closed without a successful result or export. Shared producer/consumer review and formal v0.1 acceptance remain open.
 
 - [x] Akshay: implement revision-bound [contained static cancellation requests](docs/static-cancel.md) with digest approval, owning-supervisor acknowledgement and an inert Windows helper/leaf recovery regression. General terminal process-tree proof, approved same-job resume and shared consumer agreement remain open.
+
+## Akshay v0.1.1-v0.2 core review candidate (27 December 2026)
+
+- [x] Implement retained Windows Job Object empty-accounting observation before close.
+- [x] Implement read-only signed paired v1 resource comparison with exact evidence binding.
+- [x] Implement local lesson evidence acknowledgement with stale/revoked/tamper refusal.
+- [x] Implement approved bounded multi-file string assembly, depth/output controls, integrity status and an opt-in authored fixture parity regression.
+- [ ] Independent human review and hosted CI/CodeQL on this candidate revision.
+- [ ] Authenticated terminal receipt, residual reconciliation and approved same-job resume (v0.1.1).
+- [ ] Matched real process-tree measurements and shared evidence contract (v0.1.2).
+- [ ] Independently approved applicable lesson reuse and privacy retention/deletion policy (v0.1.3).
+- [ ] Broader licensed multi-file fixture categories, config/JSON/CSV and filesystem adapters, worker/Studio integration and independent behavior evidence (v0.2).
+
+See [27 December v0.2 core checkpoint](docs/akshay-v02-core-checkpoint-2026-12-27.md). All formal shared gates remain HOLD.

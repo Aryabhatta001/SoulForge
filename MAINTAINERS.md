@@ -84,3 +84,7 @@ Akshay owns the exact calibrated greeting benchmark tooling and raw evidence; ge
 Akshay owns [digest-approved differential verification and export](docs/differential-cli.md) for tracked supported translator drafts. Rudraraj owns general translator/repair support; Rehan owns consumer and shared verification review. The legacy journal/Studio contract is unchanged pending agreement.
 
 Akshay owns the [contained static cancellation request](docs/static-cancel.md) and local fresh-recovery boundary; authenticated shared termination/resume contracts and Studio integration remain joint with Rudraraj and Rehan.
+
+## Akshay v0.1.1-v0.2 review candidate (27 December 2026)
+
+Akshay owns the core resource comparison, evidence-bound local lesson acknowledgement, retained Job Object accounting and bounded string-module assembly. Rudraraj retains Python analysis/translation and Rehan retains Studio/independent verification. The [core checkpoint](docs/akshay-v02-core-checkpoint-2026-12-27.md) is submitted for independent review; shared contracts and formal release decisions remain open.
