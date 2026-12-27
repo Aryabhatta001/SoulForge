@@ -110,3 +110,12 @@ the existing writer lock. Native draft and package file sets reject unexpected
 entries, including build.rs, .cargo and extra modules or executable files.
 The package is unverified source only; no subprocess runs and no journal
 transition, signature, sandbox or general Verify/Export authority is implied.
+
+
+The [separate native single-job fixture runner](docs/native-single-fixture.md)
+requires exact native package identity, an explicit plan digest and the job
+writer lock. Only compiled-in Rust fixture inputs enter the pinned local
+network-none container. No imported Python, arbitrary binaries, host mounts,
+image pulls or v1 Verify/Export transitions. Actual pre-start sandbox projection,
+terminal state and removal/absence receipts are checked; incomplete or changed
+evidence is not promoted. Trusted local workspace/daemon remains required.

@@ -365,6 +365,19 @@ enum Action {
     },
     /// Recheck source-only package bytes against the committed native job
     NativeSourcePackageStatus(Job),
+    /// Inspect the exact packaged native greeting fixture execution plan
+    NativeFixturePlan(Job),
+    /// Build and verify only the reviewed native greeting in pinned local Docker
+    VerifyNativeFixture {
+        #[command(flatten)]
+        job: Job,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        plan_sha256: String,
+    },
+    /// Inspect native fixture evidence without launching anything
+    NativeFixtureStatus(Job),
     /// Translate supported string programs into a Rust source draft
     Draft(Job),
     /// Show the Python source, the Rust draft and the expected output for reading
@@ -1053,6 +1066,21 @@ fn run_cli() -> ExitCode {
         }),
         Action::NativeSourcePackageStatus(job) => inspect(&job, |store| {
             let result = store.native_source_package_status().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::NativeFixturePlan(job) => inspect(&job, |store| {
+            let result = store.native_fixture_plan().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::VerifyNativeFixture { job, approve, plan_sha256 } => inspect(&job, |store| {
+            let result = store.verify_native_fixture(approve, &plan_sha256).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::NativeFixtureStatus(job) => inspect(&job, |store| {
+            let result = store.native_fixture_status().map_err(|e| e.to_string())?;
             println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
             Ok(())
         }),

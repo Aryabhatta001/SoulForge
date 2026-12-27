@@ -385,3 +385,143 @@ fn concurrent_native_package_has_exactly_one_winner() {
     assert!(package_status(&f).status.success());
     assert_eq!(journal, f.store.events().unwrap());
 }
+
+fn native_fixture_plan(f: &Fixture) -> Value {
+    let result = f.cli(&["native-fixture-plan", "demo"]);
+    assert!(result.status.success(), "{result:?}");
+    serde_json::from_slice(&result.stdout).unwrap()
+}
+
+fn fixture_run(f: &Fixture, digest: &str, approve: bool) -> Output {
+    let mut args = vec!["verify-native-fixture", "demo", "--plan-sha256", digest];
+    if approve {
+        args.push("--approve");
+    }
+    f.cli(&args)
+}
+
+fn prepare_native_fixture(f: &Fixture) -> Value {
+    assert!(f.assemble(true, "3", &f.spec).status.success());
+    let plan = package_plan(f);
+    assert!(
+        package(f, plan["manifest_sha256"].as_str().unwrap(), true)
+            .status
+            .success()
+    );
+    native_fixture_plan(f)
+}
+
+#[test]
+fn native_fixture_approval_binds_package_and_rejects_without_running() {
+    let f = Fixture::new();
+    assert!(!f.cli(&["native-fixture-plan", "demo"]).status.success());
+    assert!(f.assemble(true, "3", &f.spec).status.success());
+    assert!(!f.cli(&["native-fixture-plan", "demo"]).status.success());
+    let package = package_plan(&f);
+    let package_digest = package["manifest_sha256"].as_str().unwrap();
+    assert!(self::package(&f, package_digest, true).status.success());
+    let plan = native_fixture_plan(&f);
+    let digest = plan["plan_sha256"].as_str().unwrap();
+    let journal = f.store.events().unwrap();
+    let run_path = f.workspace.join("artifacts/job-demo/native-fixture-run");
+    assert_eq!(plan["plan"]["revision"], 5);
+    assert_eq!(plan["plan"]["authority"], "none");
+    assert_eq!(plan["plan"]["package_manifest_sha256"], package_digest);
+    assert_eq!(
+        plan["plan"]["protocol"],
+        "docker-local-locked-native-single-fixture-v2"
+    );
+    assert_eq!(
+        plan["plan"]["expected_stdout_sha256"],
+        sha256(b"Hello, SoulForge!\n")
+    );
+    assert_ne!(digest, package_digest);
+    assert_eq!(native_fixture_plan(&f), plan);
+    assert!(!fixture_run(&f, digest, false).status.success());
+    assert!(!fixture_run(&f, package_digest, true).status.success());
+    assert!(!fixture_run(&f, &"0".repeat(64), true).status.success());
+    let writer = f.store.writer().unwrap();
+    assert!(!fixture_run(&f, digest, true).status.success());
+    drop(writer);
+    assert!(!run_path.exists());
+    assert!(!f.cli(&["native-fixture-status", "demo"]).status.success());
+    let extra = package_path(&f).join("draft/build.rs");
+    fs::write(&extra, b"not reviewed").unwrap();
+    assert!(!f.cli(&["native-fixture-plan", "demo"]).status.success());
+    assert!(!fixture_run(&f, digest, true).status.success());
+    assert_eq!(fs::read(&extra).unwrap(), b"not reviewed");
+    fs::remove_file(&extra).unwrap();
+    assert_eq!(native_fixture_plan(&f), plan);
+    fs::create_dir(&run_path).unwrap();
+    fs::write(run_path.join("sentinel"), b"keep reserved").unwrap();
+    assert!(!fixture_run(&f, digest, true).status.success());
+    assert_eq!(
+        fs::read(run_path.join("sentinel")).unwrap(),
+        b"keep reserved"
+    );
+    assert_eq!(f.store.events().unwrap(), journal);
+}
+
+#[test]
+#[ignore = "explicit project-owned fixture Docker execution; pinned cached image required"]
+fn reviewed_native_single_fixture_matches_expected_and_cleans_up() {
+    assert_eq!(
+        std::env::var("SOULFORGE_NATIVE_FIXTURE_TEST").as_deref(),
+        Ok("1")
+    );
+    let f = Fixture::new();
+    let plan = prepare_native_fixture(&f);
+    let digest = plan["plan_sha256"].as_str().unwrap();
+    let journal = f.store.events().unwrap();
+    let run = fixture_run(&f, digest, true);
+    assert!(run.status.success(), "{run:?}");
+    let result: Value = serde_json::from_slice(&run.stdout).unwrap();
+    assert_eq!(result["state"], "fixture_output_matched");
+    assert_eq!(result["plan_sha256"], digest);
+    assert_eq!(
+        result["stdout_sha256"],
+        plan["plan"]["expected_stdout_sha256"]
+    );
+    assert_eq!(result["exit_code"], 0);
+    let path = f.workspace.join("artifacts/job-demo/native-fixture-run");
+    let status = || f.cli(&["native-fixture-status", "demo"]);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&status().stdout).unwrap(),
+        result
+    );
+    for (name, field) in [
+        ("sandbox.json", "sandbox_receipt_sha256"),
+        ("cleanup.json", "cleanup_receipt_sha256"),
+    ] {
+        let receipt = path.join(name);
+        let exact = fs::read(&receipt).unwrap();
+        assert_eq!(result[field], sha256(&exact));
+        let mut altered: Value = serde_json::from_slice(&exact).unwrap();
+        altered["plan_sha256"] = serde_json::json!("wrong");
+        fs::write(&receipt, serde_json::to_vec(&altered).unwrap()).unwrap();
+        assert!(!status().status.success());
+        let saved_result = fs::read(path.join("result.json")).unwrap();
+        let mut modified = result.clone();
+        modified[field] = serde_json::json!(sha256(&fs::read(&receipt).unwrap()));
+        fs::write(
+            path.join("result.json"),
+            serde_json::to_vec(&modified).unwrap(),
+        )
+        .unwrap();
+        assert!(!status().status.success());
+        fs::write(path.join("result.json"), saved_result).unwrap();
+        fs::write(&receipt, exact).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&status().stdout).unwrap(),
+            result
+        );
+    }
+    assert!(!fixture_run(&f, digest, true).status.success());
+    assert_eq!(f.store.events().unwrap(), journal);
+    assert_eq!(f.store.project().unwrap().state, JobState::Drafted);
+    assert!(f.store.project().unwrap().verification.is_none());
+    println!(
+        "NATIVE_SINGLE_FIXTURE_RESULT {}",
+        serde_json::to_string(&result).unwrap()
+    );
+}

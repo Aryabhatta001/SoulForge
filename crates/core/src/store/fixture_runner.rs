@@ -1,6 +1,8 @@
-//! Explicit, isolated verification of the exact project-authored bundle fixture.
+//! Explicit, isolated verification of exact project-authored greeting fixtures.
 //! No v1 job transitions, worker, host mounts, arbitrary images or source execution.
 use super::{
+    JobStore,
+    assembly::{LOCK as SINGLE_LOCK, RUST as SINGLE_RUST, cargo_manifest},
     bundle_assembly::{CARGO, EXPECTED, GREETINGS, LOCK, MAIN},
     bundle_package_status, directory, read_file, write_new,
 };
@@ -190,9 +192,9 @@ fn docker(config: &Path, args: &[&str], data: &[u8], timeout: u64) -> io::Result
         timed_out,
     })
 }
-fn script() -> String {
+fn script(files: &[(&str, &[u8])], executable: &str) -> String {
     let mut s = "set -eu\nmkdir -p /tmp/fixture/src\ncd /tmp/fixture\n".to_owned();
-    for (name, bytes) in FILES {
+    for (name, bytes) in files {
         s.push_str(&format!(
             "dd bs=1 count={} status=none > {}\nprintf '%s  %s\\n' {} {} | sha256sum -c --status\n",
             bytes.len(),
@@ -201,7 +203,7 @@ fn script() -> String {
             name
         ));
     }
-    s.push_str("cargo build --offline --locked --frozen --quiet\nsha256sum /tmp/target/debug/soulforge-bundle-greeting\n/tmp/target/debug/soulforge-bundle-greeting\n");
+    s.push_str(&format!("cargo build --offline --locked --frozen --quiet\nsha256sum /tmp/target/debug/{executable}\n/tmp/target/debug/{executable}\n"));
     s
 }
 fn text_line(out: &Capture) -> io::Result<&str> {
@@ -257,7 +259,7 @@ fn empty_list(value: &serde_json::Value) -> bool {
     value.is_null() || value.as_array().is_some_and(Vec::is_empty)
 }
 
-fn valid_sandbox(value: &serde_json::Value) -> bool {
+fn valid_sandbox(value: &serde_json::Value, command: &str) -> bool {
     let Some(fields) = value.as_object() else {
         return false;
     };
@@ -285,10 +287,10 @@ fn valid_sandbox(value: &serde_json::Value) -> bool {
             || value["security_opt"] == serde_json::json!(["no-new-privileges:true"]))
         && value["tmpfs"] == serde_json::json!({"/tmp":"rw,exec,nosuid,nodev,size=128m"})
         && value["entrypoint"] == serde_json::json!(["/bin/sh"])
-        && value["cmd"] == serde_json::json!(["-ec", script()])
+        && value["cmd"] == serde_json::json!(["-ec", command])
 }
 
-fn inspect_sandbox(config: &Path, id: &str) -> io::Result<serde_json::Value> {
+fn inspect_sandbox(config: &Path, id: &str, command: &str) -> io::Result<serde_json::Value> {
     let out = docker(
         config,
         &["container", "inspect", "--format", SANDBOX_FORMAT, id],
@@ -296,7 +298,7 @@ fn inspect_sandbox(config: &Path, id: &str) -> io::Result<serde_json::Value> {
         10,
     )?;
     let value = serde_json::from_str(text_line(&out)?).map_err(invalid)?;
-    if !valid_sandbox(&value) {
+    if !valid_sandbox(&value, command) {
         return Err(invalid("Owned container sandbox configuration differs"));
     }
     Ok(value)
@@ -325,7 +327,7 @@ fn cleanup_absent(config: &Path, id: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn output_hash(out: &Capture) -> io::Result<String> {
+fn output_hash(out: &Capture, executable: &str) -> io::Result<String> {
     if !out.ok() || !out.stderr.is_empty() {
         return Err(invalid(
             "Fixture build or execution failed or output was truncated",
@@ -335,7 +337,8 @@ fn output_hash(out: &Capture) -> io::Result<String> {
         return Err(invalid("Fixture artifact hash missing"));
     };
     let line = std::str::from_utf8(&out.stdout[..newline]).map_err(invalid)?;
-    let Some(hash) = line.strip_suffix("  /tmp/target/debug/soulforge-bundle-greeting") else {
+    let suffix = format!("  /tmp/target/debug/{executable}");
+    let Some(hash) = line.strip_suffix(&suffix) else {
         return Err(invalid("Fixture artifact hash report differs"));
     };
     if !digest(hash) || &out.stdout[newline + 1..] != EXPECTED {
@@ -374,14 +377,34 @@ pub fn verify_fixture(
     approved: bool,
     expected_plan: &str,
 ) -> io::Result<FixtureResult> {
-    let report = fixture_plan(workspace, id)?;
-    if !approved || expected_plan != report.plan_sha256 {
+    let path = workspace.join("bundles/bundle-greeting/fixture-run");
+    run_fixture(
+        &path,
+        approved,
+        expected_plan,
+        &FILES,
+        "soulforge-bundle-greeting",
+        || Ok(fixture_plan(workspace, id)?.plan_sha256),
+    )
+}
+
+/// Call only with project-owned fixed files and a fixed executable name.
+/// Approval and current evidence are checked before reservation, before start,
+/// and after execution; the bytes streamed are the captured reviewed bytes.
+fn run_fixture(
+    path: &Path,
+    approved: bool,
+    expected_plan: &str,
+    files: &[(&str, &[u8])],
+    executable: &str,
+    current_plan: impl Fn() -> io::Result<String>,
+) -> io::Result<FixtureResult> {
+    if !approved || expected_plan != current_plan()? {
         return Err(invalid(
             "Explicit approval and exact fixture plan SHA-256 required",
         ));
     }
-    let path = workspace.join("bundles/bundle-greeting/fixture-run");
-    fs::create_dir(&path)?;
+    fs::create_dir(path)?;
     let config = path.join("docker-config");
     fs::create_dir(&config)?;
     let nonce = SystemTime::now()
@@ -399,12 +422,12 @@ pub fn verify_fixture(
         10,
     );
     if !matches!(image.as_ref().ok().and_then(|r|text_line(r).ok()),Some(s) if s==IMAGE) {
-        fail(&path, "pinned_image_unavailable", true)?;
+        fail(path, "pinned_image_unavailable", true)?;
         return Err(invalid(
             "Pinned cached Rust image unavailable; no container created",
         ));
     }
-    let command = script();
+    let command = script(files, executable);
     let label = format!("soulforge.fixture.run={run_id}");
     let created = docker(
         &config,
@@ -442,7 +465,7 @@ pub fn verify_fixture(
     let container_id = match created.as_ref().ok().and_then(|c| text_line(c).ok()) {
         Some(s) if digest(s) => s.to_owned(),
         _ => {
-            fail(&path, "container_creation_unproven", false)?;
+            fail(path, "container_creation_unproven", false)?;
             return Err(invalid("Container creation unproven; reservation retained"));
         }
     };
@@ -454,15 +477,15 @@ pub fn verify_fixture(
     )?;
     let initial = inspect(&config, &container_id, &run_id);
     if !matches!(initial,Ok(Terminal{status, ..}) if status=="created") {
-        fail(&path, "owned_created_state_unproven", false)?;
+        fail(path, "owned_created_state_unproven", false)?;
         return Err(invalid(
             "Created container state unproven; reservation retained",
         ));
     }
-    let projection = match inspect_sandbox(&config, &container_id) {
+    let projection = match inspect_sandbox(&config, &container_id, &command) {
         Ok(value) => value,
         Err(_) => {
-            fail(&path, "owned_sandbox_unproven", true)?;
+            fail(path, "owned_sandbox_unproven", true)?;
             return Err(invalid(
                 "Created container sandbox unproven; container not started",
             ));
@@ -473,11 +496,11 @@ pub fn verify_fixture(
         "container_id":container_id,"image_id":IMAGE,"projection":projection
     }))?;
     write_new(&path.join("sandbox.json"), &sandbox_bytes)?;
-    if fixture_plan(workspace, id)?.plan_sha256 != expected_plan {
-        fail(&path, "plan_changed_before_start", true)?;
+    if !matches!(current_plan(), Ok(digest) if digest == expected_plan) {
+        fail(path, "plan_changed_before_start", true)?;
         return Err(invalid("Fixture plan changed; container not started"));
     }
-    let input = FILES
+    let input = files
         .iter()
         .flat_map(|(_, b)| b.iter().copied())
         .collect::<Vec<_>>();
@@ -491,7 +514,7 @@ pub fn verify_fixture(
     let terminal = match terminal {
         Ok(t) if t.status == "exited" || t.status == "dead" => t,
         _ => {
-            fail(&path, "container_termination_unproven", false)?;
+            fail(path, "container_termination_unproven", false)?;
             return Err(invalid(
                 "Container termination unproven; reservation retained",
             ));
@@ -499,28 +522,32 @@ pub fn verify_fixture(
     };
     let terminal_bytes = json(&terminal)?;
     write_new(&path.join("terminal.json"), &terminal_bytes)?;
-    let artifact = match run.as_ref().ok().and_then(|r| output_hash(r).ok()) {
+    let artifact = match run
+        .as_ref()
+        .ok()
+        .and_then(|r| output_hash(r, executable).ok())
+    {
         Some(a) if terminal.exit_code == 0 && terminal.status == "exited" => a,
         _ => {
-            fail(&path, "fixture_run_not_verified", true)?;
+            fail(path, "fixture_run_not_verified", true)?;
             return Err(invalid(
                 "Fixture run did not verify; stopped container retained",
             ));
         }
     };
-    if fixture_plan(workspace, id)?.plan_sha256 != expected_plan {
-        fail(&path, "plan_changed_after_run", true)?;
+    if !matches!(current_plan(), Ok(digest) if digest == expected_plan) {
+        fail(path, "plan_changed_after_run", true)?;
         return Err(invalid(
             "Fixture evidence changed; stopped container retained",
         ));
     }
     let removed = docker(&config, &["rm", &container_id], b"", 12);
     if !matches!(removed.as_ref().ok().and_then(|r|text_line(r).ok()),Some(s) if s==container_id) {
-        fail(&path, "terminal_container_cleanup_unproven", true)?;
+        fail(path, "terminal_container_cleanup_unproven", true)?;
         return Err(invalid("Container cleanup unproven; result not committed"));
     }
     if cleanup_absent(&config, &container_id).is_err() {
-        fail(&path, "terminal_container_absence_unproven", true)?;
+        fail(path, "terminal_container_absence_unproven", true)?;
         return Err(invalid("Container absence unproven; result not committed"));
     }
     let cleanup_bytes = json(&serde_json::json!({
@@ -543,13 +570,29 @@ pub fn verify_fixture(
         state: "fixture_output_matched".into(),
         qualification: QUALIFICATION.into(),
     };
+    if !matches!(current_plan(), Ok(digest) if digest == expected_plan) {
+        fail(path, "plan_changed_after_cleanup", true)?;
+        return Err(invalid("Fixture evidence changed after cleanup"));
+    }
     write_new(&path.join("result.json"), &json(&result)?)?;
-    fixture_status(workspace, id)
+    read_fixture_result(path, expected_plan, &command)
 }
 pub fn fixture_status(workspace: &Path, id: &str) -> io::Result<FixtureResult> {
     let plan = fixture_plan(workspace, id)?;
     let path = workspace.join("bundles/bundle-greeting/fixture-run");
-    directory(&path)?;
+    let result = read_fixture_result(
+        &path,
+        &plan.plan_sha256,
+        &script(&FILES, "soulforge-bundle-greeting"),
+    )?;
+    if fixture_plan(workspace, id)?.plan_sha256 != plan.plan_sha256 {
+        return Err(invalid("Fixture plan changed during status inspection"));
+    }
+    Ok(result)
+}
+
+fn read_fixture_result(path: &Path, plan_sha256: &str, command: &str) -> io::Result<FixtureResult> {
+    directory(path)?;
     let result: FixtureResult =
         serde_json::from_slice(&read_file(&path.join("result.json"), 4096)?).map_err(invalid)?;
     let terminal_bytes = read_file(&path.join("terminal.json"), 4096)?;
@@ -565,7 +608,7 @@ pub fn fixture_status(workspace: &Path, id: &str) -> io::Result<FixtureResult> {
     if result.version != "2"
         || result.qualification != QUALIFICATION
         || result.state != "fixture_output_matched"
-        || result.plan_sha256 != plan.plan_sha256
+        || result.plan_sha256 != plan_sha256
         || result.image_id != IMAGE
         || result.stdout_sha256 != sha256(EXPECTED)
         || result.exit_code != 0
@@ -580,7 +623,7 @@ pub fn fixture_status(workspace: &Path, id: &str) -> io::Result<FixtureResult> {
             != serde_json::json!({"version":"2","run_id":result.run_id,"container_id":result.container_id,"image_id":IMAGE})
         || result.sandbox_receipt_sha256 != sha256(&sandbox_bytes)
         || result.cleanup_receipt_sha256 != sha256(&cleanup_bytes)
-        || !valid_sandbox(&sandbox["projection"])
+        || !valid_sandbox(&sandbox["projection"], command)
         || sandbox
             != serde_json::json!({"version":"2","plan_sha256":result.plan_sha256,"run_id":result.run_id,"container_id":result.container_id,"image_id":IMAGE,"projection":sandbox["projection"]})
         || cleanup
@@ -592,29 +635,142 @@ pub fn fixture_status(workspace: &Path, id: &str) -> io::Result<FixtureResult> {
     Ok(result)
 }
 
+/// Separate identity domain; old bundle plan/result format stays unchanged.
+#[derive(Serialize)]
+pub struct NativeFixturePlanReport {
+    plan_sha256: String,
+    plan: NativeFixturePlan,
+}
+
+#[derive(Serialize)]
+struct NativeFixturePlan {
+    version: &'static str,
+    authority: &'static str,
+    protocol: &'static str,
+    job_id: String,
+    revision: u64,
+    package_manifest_sha256: String,
+    cargo_manifest_sha256: String,
+    cargo_lock_sha256: String,
+    rust_main_sha256: String,
+    expected_stdout_sha256: String,
+    command_sha256: String,
+    image_id: &'static str,
+    qualification: &'static str,
+}
+
+impl JobStore {
+    fn native_fixture_capture(&self) -> io::Result<(NativeFixturePlanReport, String)> {
+        let package = self.native_source_package_status()?;
+        let project = self.project()?;
+        let evidence = self
+            .native_review_evidence(&project)?
+            .ok_or_else(|| invalid("Exact native greeting required"))?;
+        let cargo = cargo_manifest(evidence.approved_revision);
+        let files = [
+            ("Cargo.toml", cargo.as_bytes()),
+            ("Cargo.lock", SINGLE_LOCK),
+            ("src/main.rs", SINGLE_RUST),
+        ];
+        let plan = NativeFixturePlan {
+            version: "2",
+            authority: "none",
+            protocol: "docker-local-locked-native-single-fixture-v2",
+            job_id: project.id,
+            revision: project.revision,
+            package_manifest_sha256: package.manifest_sha256().into(),
+            cargo_manifest_sha256: sha256(cargo.as_bytes()),
+            cargo_lock_sha256: sha256(SINGLE_LOCK),
+            rust_main_sha256: sha256(SINGLE_RUST),
+            expected_stdout_sha256: sha256(EXPECTED),
+            command_sha256: sha256(script(&files, "soulforge-greeting").as_bytes()),
+            image_id: IMAGE,
+            qualification: "Exact reviewed single-job native greeting plan only; no execution, verification, export, or release authority.",
+        };
+        if self.native_source_package_status()?.manifest_sha256() != plan.package_manifest_sha256 {
+            return Err(invalid("Native package changed during fixture planning"));
+        }
+        let plan_sha256 = sha256(&json(&plan)?);
+        Ok((NativeFixturePlanReport { plan_sha256, plan }, cargo))
+    }
+
+    pub fn native_fixture_plan(&self) -> io::Result<NativeFixturePlanReport> {
+        Ok(self.native_fixture_capture()?.0)
+    }
+
+    pub fn verify_native_fixture(
+        &self,
+        approved: bool,
+        expected_plan: &str,
+    ) -> io::Result<FixtureResult> {
+        if !approved {
+            return Err(invalid("Explicit native fixture approval required"));
+        }
+        let _writer = self.writer()?;
+        let (plan, cargo) = self.native_fixture_capture()?;
+        if plan.plan_sha256 != expected_plan {
+            return Err(invalid("Native fixture plan digest differs"));
+        }
+        let files = [
+            ("Cargo.toml", cargo.as_bytes()),
+            ("Cargo.lock", SINGLE_LOCK),
+            ("src/main.rs", SINGLE_RUST),
+        ];
+        run_fixture(
+            &self.artifacts.join("native-fixture-run"),
+            approved,
+            expected_plan,
+            &files,
+            "soulforge-greeting",
+            || Ok(self.native_fixture_plan()?.plan_sha256),
+        )
+    }
+
+    pub fn native_fixture_status(&self) -> io::Result<FixtureResult> {
+        let (plan, cargo) = self.native_fixture_capture()?;
+        let files = [
+            ("Cargo.toml", cargo.as_bytes()),
+            ("Cargo.lock", SINGLE_LOCK),
+            ("src/main.rs", SINGLE_RUST),
+        ];
+        let result = read_fixture_result(
+            &self.artifacts.join("native-fixture-run"),
+            &plan.plan_sha256,
+            &script(&files, "soulforge-greeting"),
+        )?;
+        if self.native_fixture_plan()?.plan_sha256 != plan.plan_sha256 {
+            return Err(invalid(
+                "Native fixture plan changed during status inspection",
+            ));
+        }
+        Ok(result)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn sandbox_projection_rejects_each_missing_or_altered_field() {
+        let command = script(&FILES, "soulforge-bundle-greeting");
         let expected = serde_json::json!({
             "network":"none","read_only":true,"privileged":false,"binds":null,
             "mounts":[],"volumes_from":null,"user":"65534:65534","pids":64,
             "memory":805306368,"nano_cpus":1000000000_u64,"cap_drop":["ALL"],
             "cap_add":null,"security_opt":["no-new-privileges"],"tmpfs":{"/tmp":"rw,exec,nosuid,nodev,size=128m"},
-            "devices":[],"device_requests":null,"entrypoint":["/bin/sh"],"cmd":["-ec",script()]
+            "devices":[],"device_requests":null,"entrypoint":["/bin/sh"],"cmd":["-ec",command]
         });
-        assert!(valid_sandbox(&expected));
+        assert!(valid_sandbox(&expected, &command));
         for key in expected.as_object().unwrap().keys() {
             let mut missing = expected.clone();
             missing.as_object_mut().unwrap().remove(key);
-            assert!(!valid_sandbox(&missing), "missing {key}");
+            assert!(!valid_sandbox(&missing, &command), "missing {key}");
             let mut altered = expected.clone();
             altered[key] = serde_json::json!("unexpected");
-            assert!(!valid_sandbox(&altered), "altered {key}");
+            assert!(!valid_sandbox(&altered, &command), "altered {key}");
         }
         let mut extra = expected;
         extra["unexpected"] = serde_json::json!(true);
-        assert!(!valid_sandbox(&extra));
+        assert!(!valid_sandbox(&extra, &command));
     }
 }

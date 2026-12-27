@@ -312,3 +312,18 @@ The [native package workflow](native-source-package.md) produces an exact,
 approved source-only package for the committed native greeting and rejects
 unexpected build inputs. It is a narrow release-preparation deliverable,
 not general Verify/Export, installation or v1.0 acceptance.
+
+
+## Native single-job fixture verification
+
+The [native single-job runner](native-single-fixture.md) extends the isolated
+fixed-output Docker runner to the exact native single-job source package.
+It retains the existing bundle plan digest, receipts and output. General
+behavior parity, resource gates, executable export and V1.0 acceptance are open.
+
+## Proposed post-V1.0 scope
+
+The current agreed roadmap ends at 1.0. The separate
+[Akshay V2 roadmap proposal](akshay-v2-roadmap-proposal.md) lists candidate
+core milestones for review, not accepted product requirements or authorization
+to advance before earlier gates close.

@@ -45,6 +45,12 @@ pub struct NativeSourcePackagePlan {
     manifest: Manifest,
 }
 
+impl NativeSourcePackagePlan {
+    pub(super) fn manifest_sha256(&self) -> &str {
+        &self.manifest_sha256
+    }
+}
+
 type Captured = Vec<(&'static str, Vec<u8>)>;
 
 impl JobStore {

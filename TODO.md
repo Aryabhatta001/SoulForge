@@ -247,3 +247,13 @@ Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md),
 - [ ] Shared: accept authentic run-stop and residual receipts before in-place cancellation/resume; local recovery lineage is not a substitute.
 
 - [x] Akshay: reject unexpected inputs in exact native drafts; implement [single-job native source-only package](docs/native-source-package.md), manifest approval and reinspection. No compilation or v1 verification/export claim.
+
+
+## Native single-job fixture follow-up
+
+- [x] Akshay: bind the exact native source-only package to a distinct v2 fixture plan; require the job writer lock, explicit digest approval, fixed cached Docker image, bounded sandbox, exact output, and terminal cleanup receipts.
+- [x] Akshay: exercise the native single-job fixture and preserve the existing two-file fixture protocol and output; status refuses mismatched receipt identities.
+- [ ] Akshay: general lock-aware Verify/Export, executable publication and independent release evidence remain open; exact fixture output match is not general parity or acceptance.
+- [ ] Akshay: review the [proposed post-V1.0 core milestones](docs/akshay-v2-roadmap-proposal.md) before adopting V2 interfaces; existing version gates remain unchanged.
+
+- [x] Akshay: separate owner-approved exact single-file original Python and generated Rust output/exit parity passed in local isolated Docker; [evidence](docs/native-single-fixture.md). General differential runner, resource metrics, export and formal acceptance remain open.

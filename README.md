@@ -304,3 +304,18 @@ building or executing it:
 
 See [native source packaging](docs/native-source-package.md) for exact file
 sets, manifest hashes, and restrictions. General Verify/Export remains separate.
+
+
+### Native single-job fixture verification
+
+For the exact reviewed project-owned greeting, after native source packaging:
+
+    soulforge native-fixture-plan demo
+    soulforge verify-native-fixture demo --approve --plan-sha256 SHA
+    soulforge native-fixture-status demo
+
+The plan binds the existing package to a distinct fixed offline Docker runner.
+Only the hard-coded generated Rust greeting is built and run. The status
+rechecks retained sandbox and cleanup receipts. No v1 Verify/Export event,
+executable export, general parity or release approval is implied.
+See [native single-job verification](docs/native-single-fixture.md).

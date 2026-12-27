@@ -64,3 +64,9 @@ integration ownership; no shared acceptance or release sign-off is implied.
 Akshay owns the [single-job native packaging](docs/native-source-package.md)
 core and CLI. Rudra and Rehan's worker and Studio integration scope is
 unchanged. The package is not a verified release artifact.
+
+
+Akshay owns the [native single-job fixture runner](docs/native-single-fixture.md)
+and proposed post-V1.0 core milestones. Rudraraj and Rehan retain their producer,
+Studio and independent verification responsibilities. No shared contract or
+version gate is accepted by this narrow fixture checkpoint.

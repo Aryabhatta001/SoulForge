@@ -78,3 +78,9 @@ committed revision 5 and journal unchanged by packaging. No imported program
 or compiler ran. Formatting, all-target Clippy with warnings denied,
 relative Markdown links and diff checks passed. The five existing worker
 opt-ins were not separately rerun in this checkpoint.
+
+
+The separate [native single-job fixture runner](native-single-fixture.md)
+now consumes this exact package identity in an explicitly approved fixed
+Docker test. The source-only package itself is still unverified source;
+it is not rewritten or promoted by the separate test.
