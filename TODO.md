@@ -257,3 +257,6 @@ Current documentation index: [README](README.md), [maintainers](MAINTAINERS.md),
 - [ ] Akshay: review the [proposed post-V1.0 core milestones](docs/akshay-v2-roadmap-proposal.md) before adopting V2 interfaces; existing version gates remain unchanged.
 
 - [x] Akshay: separate owner-approved exact single-file original Python and generated Rust output/exit parity passed in local isolated Docker; [evidence](docs/native-single-fixture.md). General differential runner, resource metrics, export and formal acceptance remain open.
+
+- [x] Akshay: implement [exact local native fixture evidence export](docs/native-evidence-export.md) with digest approval, lock, exclusive destination, exact source/receipt hashes and status tamper rejection. General Verify/Export remains open.
+- [ ] Shared: [v0.1 development checkpoint](v0.1.md) remains HOLD pending formal integrated behavior, repair, benchmark, human export and independent acceptance.

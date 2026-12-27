@@ -29,6 +29,7 @@ mod fixture_runner;
 pub use experience::ExperienceReport;
 pub use experiment::ExperimentReport;
 pub use fixture_runner::{fixture_plan, fixture_status, verify_fixture};
+mod native_evidence;
 mod native_package;
 pub use native_package::NativeSourcePackagePlan;
 mod inventory_v2;

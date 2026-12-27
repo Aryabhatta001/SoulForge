@@ -70,3 +70,5 @@ Akshay owns the [native single-job fixture runner](docs/native-single-fixture.md
 and proposed post-V1.0 core milestones. Rudraraj and Rehan retain their producer,
 Studio and independent verification responsibilities. No shared contract or
 version gate is accepted by this narrow fixture checkpoint.
+
+Akshay owns the local [native fixture evidence export](docs/native-evidence-export.md) core/CLI. The [v0.1 checkpoint report](v0.1.md) distinguishes scoped tests from shared milestone acceptance; teammate responsibilities are unchanged.

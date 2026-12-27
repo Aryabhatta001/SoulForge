@@ -378,6 +378,19 @@ enum Action {
     },
     /// Inspect native fixture evidence without launching anything
     NativeFixtureStatus(Job),
+    /// Inspect a local native fixture evidence export manifest
+    NativeEvidenceExportPlan(Job),
+    /// Export only the approved exact native fixture source and receipts
+    ExportNativeEvidence {
+        #[command(flatten)]
+        job: Job,
+        #[arg(long, required = true)]
+        approve: bool,
+        #[arg(long)]
+        manifest_sha256: String,
+    },
+    /// Reconcile exported evidence against the current verified fixture
+    NativeEvidenceExportStatus(Job),
     /// Translate supported string programs into a Rust source draft
     Draft(Job),
     /// Show the Python source, the Rust draft and the expected output for reading
@@ -1081,6 +1094,21 @@ fn run_cli() -> ExitCode {
         }),
         Action::NativeFixtureStatus(job) => inspect(&job, |store| {
             let result = store.native_fixture_status().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::NativeEvidenceExportPlan(job) => inspect(&job, |store| {
+            let result = store.native_evidence_export_plan().map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::ExportNativeEvidence { job, approve, manifest_sha256 } => inspect(&job, |store| {
+            let result = store.export_native_evidence(approve, &manifest_sha256).map_err(|e| e.to_string())?;
+            println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
+            Ok(())
+        }),
+        Action::NativeEvidenceExportStatus(job) => inspect(&job, |store| {
+            let result = store.native_evidence_export_status().map_err(|e| e.to_string())?;
             println!("{}", serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?);
             Ok(())
         }),

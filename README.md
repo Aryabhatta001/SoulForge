@@ -319,3 +319,7 @@ Only the hard-coded generated Rust greeting is built and run. The status
 rechecks retained sandbox and cleanup receipts. No v1 Verify/Export event,
 executable export, general parity or release approval is implied.
 See [native single-job verification](docs/native-single-fixture.md).
+
+### Native fixture evidence export
+
+After exact native fixture verification, use `native-evidence-export-plan`, `export-native-evidence --approve --manifest-sha256 SHA`, and `native-evidence-export-status` with the job ID. See [local evidence export](docs/native-evidence-export.md) and [v0.1 development checkpoint](v0.1.md). No executable or release authority.

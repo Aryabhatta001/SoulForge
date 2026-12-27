@@ -520,8 +520,115 @@ fn reviewed_native_single_fixture_matches_expected_and_cleans_up() {
     assert_eq!(f.store.events().unwrap(), journal);
     assert_eq!(f.store.project().unwrap().state, JobState::Drafted);
     assert!(f.store.project().unwrap().verification.is_none());
+    verify_evidence_export(&f);
     println!(
         "NATIVE_SINGLE_FIXTURE_RESULT {}",
         serde_json::to_string(&result).unwrap()
     );
+}
+
+#[test]
+fn native_evidence_export_requires_validated_fixture_before_reservation() {
+    let f = Fixture::new();
+    prepare_native_fixture(&f);
+    let journal = f.store.events().unwrap();
+    let path = f
+        .workspace
+        .join("artifacts/job-demo/native-fixture-evidence");
+    assert!(
+        !f.cli(&["native-evidence-export-plan", "demo"])
+            .status
+            .success()
+    );
+    assert!(
+        !f.cli(&[
+            "export-native-evidence",
+            "demo",
+            "--approve",
+            "--manifest-sha256",
+            &"0".repeat(64)
+        ])
+        .status
+        .success()
+    );
+    assert!(!path.exists());
+    assert!(
+        !f.cli(&["native-evidence-export-status", "demo"])
+            .status
+            .success()
+    );
+    assert_eq!(journal, f.store.events().unwrap());
+}
+
+fn verify_evidence_export(f: &Fixture) {
+    let journal = f.store.events().unwrap();
+    let plan = f.cli(&["native-evidence-export-plan", "demo"]);
+    assert!(plan.status.success(), "{plan:?}");
+    let plan: Value = serde_json::from_slice(&plan.stdout).unwrap();
+    let digest = plan["manifest_sha256"].as_str().unwrap();
+    assert_eq!(
+        plan["manifest"]["state"],
+        "local_native_fixture_evidence_only"
+    );
+    assert_eq!(plan["manifest"]["authority"], "none");
+    assert_eq!(plan["manifest"]["files"].as_array().unwrap().len(), 16);
+    let export = |approved: bool, hash: &str| {
+        let mut args = vec!["export-native-evidence", "demo", "--manifest-sha256", hash];
+        if approved {
+            args.push("--approve");
+        }
+        f.cli(&args)
+    };
+    let base = f
+        .workspace
+        .join("artifacts/job-demo/native-fixture-evidence");
+    let status = || f.cli(&["native-evidence-export-status", "demo"]);
+    assert!(!export(false, digest).status.success());
+    assert!(!export(true, &"0".repeat(64)).status.success());
+    let lock = f.store.writer().unwrap();
+    assert!(!export(true, digest).status.success());
+    drop(lock);
+    assert!(!base.exists());
+    let result = export(true, digest);
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&result.stdout).unwrap(),
+        plan
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&status().stdout).unwrap(),
+        plan
+    );
+    assert!(!export(true, digest).status.success());
+    assert_eq!(
+        sha256(&fs::read(base.join("evidence-manifest.json")).unwrap()),
+        digest
+    );
+    for record in plan["manifest"]["files"].as_array().unwrap() {
+        let path = base.join(record["path"].as_str().unwrap());
+        let exact = fs::read(&path).unwrap();
+        assert_eq!(record["sha256"], sha256(&exact));
+        assert_eq!(record["bytes"], exact.len());
+        fs::write(&path, b"changed").unwrap();
+        assert!(!status().status.success(), "{path:?}");
+        fs::write(&path, exact).unwrap();
+    }
+    let extra = base.join("unreviewed.exe");
+    fs::write(&extra, b"inert extra entry").unwrap();
+    assert!(!status().status.success());
+    assert_eq!(fs::read(&extra).unwrap(), b"inert extra entry");
+    fs::remove_file(extra).unwrap();
+    let upstream = f
+        .workspace
+        .join("artifacts/job-demo/native-fixture-run/cleanup.json");
+    let exact = fs::read(&upstream).unwrap();
+    fs::write(&upstream, b"changed").unwrap();
+    assert!(!status().status.success());
+    fs::write(&upstream, exact).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&status().stdout).unwrap(),
+        plan
+    );
+    assert_eq!(journal, f.store.events().unwrap());
+    println!("NATIVE_EVIDENCE_EXPORT {}", digest);
 }

@@ -83,3 +83,5 @@ These observations are separate from native runner protocol, not integrated
 general differential verification, resource evidence, executable export,
 independent acceptance, or release. No new source code change was needed for
 this one-off parity observation.
+
+A separate [local evidence export](native-evidence-export.md) can package the fixed source and validated native runner receipts after explicit digest approval. It is not execution, binary publication or formal acceptance.

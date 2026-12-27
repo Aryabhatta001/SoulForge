@@ -327,3 +327,5 @@ The current agreed roadmap ends at 1.0. The separate
 [Akshay V2 roadmap proposal](akshay-v2-roadmap-proposal.md) lists candidate
 core milestones for review, not accepted product requirements or authorization
 to advance before earlier gates close.
+
+The scoped [native fixture evidence export](native-evidence-export.md) is implemented locally. See [v0.1 development checkpoint](../v0.1.md). Formal v0.1 acceptance remains HOLD; no general executable export or performance gate has been closed.

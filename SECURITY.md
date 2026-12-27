@@ -119,3 +119,5 @@ network-none container. No imported Python, arbitrary binaries, host mounts,
 image pulls or v1 Verify/Export transitions. Actual pre-start sandbox projection,
 terminal state and removal/absence receipts are checked; incomplete or changed
 evidence is not promoted. Trusted local workspace/daemon remains required.
+
+The [native fixture evidence export](docs/native-evidence-export.md) copies only fixed package and validated receipt paths under digest approval and a writer lock. No Docker configuration, executable, arbitrary path or subprocess. The export manifest is last; status rejects stale or altered evidence and unexpected/reparse entries. Trusted local workspace/daemon remains required.
