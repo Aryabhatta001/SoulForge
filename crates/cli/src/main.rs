@@ -623,9 +623,19 @@ fn worker_output(
         let ticket = _writer
             .prepare_static_cancel()
             .map_err(|error| WorkerFailure::Wait(error.kind()))?;
-        return worker_result::spawn_contained_static_worker(&mut helper, || {
+        let result = worker_result::spawn_contained_static_worker(&mut helper, || {
             ticket.acknowledge_request()
         });
+        if let Err(WorkerFailure::StaticCancelled {
+            direct_child_reaped,
+            owned_job_empty_before_close,
+        }) = &result
+        {
+            ticket
+                .record_stop_observation(*direct_child_reaped, *owned_job_empty_before_close)
+                .map_err(|error| WorkerFailure::Wait(error.kind()))?;
+        }
+        return result;
     }
     let mut cmd = build_worker_command(action, job, approve)?;
     match action {

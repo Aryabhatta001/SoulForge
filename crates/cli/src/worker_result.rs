@@ -56,6 +56,7 @@ pub(super) enum WorkerFailure {
     },
     StaticCancelled {
         direct_child_reaped: bool,
+        owned_job_empty_before_close: bool,
     },
     CaptureLimit {
         stdout_bytes: u64,
@@ -109,9 +110,10 @@ impl fmt::Display for WorkerFailure {
             ),
             Self::StaticCancelled {
                 direct_child_reaped,
+                owned_job_empty_before_close,
             } => write!(
                 f,
-                "[worker_static_cancel_requested] Contained static cancellation observed (direct child reaped: {direct_child_reaped}); descendants and residual artifacts unproven; do not retry"
+                "[worker_static_cancel_requested] Contained static cancellation observed (direct child reaped: {direct_child_reaped}; owned job empty before close: {owned_job_empty_before_close}); authenticated stop and residual reconciliation unproven; do not retry"
             ),
             Self::CaptureLimit {
                 stdout_bytes,
@@ -242,6 +244,54 @@ impl StaticChild {
         Ok(true)
     }
 
+    fn cancel_and_observe(&mut self) -> WorkerFailure {
+        // Kill only the owned helper handle. If the retained anonymous job
+        // has at most one active member, attempt a bounded direct reap and
+        // query it again *before* closing it. This can observe a pre-gate stop
+        // or completed race. More than one member (or an accounting error)
+        // uses the established kill-on-close fallback immediately.
+        #[cfg(windows)]
+        if let Some(job) = &self.job {
+            let may_observe = job
+                .query_basic_and_io_accounting_info()
+                .is_ok_and(|info| info.active_processes <= 1);
+            if may_observe {
+                let initial = self.child.try_wait();
+                if matches!(initial, Ok(None)) {
+                    let _ = self.child.kill();
+                }
+                // Accounting may be slightly delayed relative to wait.
+                // Never infer zero active processes from direct reaping.
+                let limit = Instant::now() + Duration::from_millis(200);
+                while initial.is_ok() && Instant::now() < limit {
+                    match self.child.try_wait() {
+                        Ok(Some(_))
+                            if job
+                                .query_basic_and_io_accounting_info()
+                                .is_ok_and(|info| info.active_processes == 0) =>
+                        {
+                            self.cleanup_attempted = true;
+                            drop(self.job.take());
+                            return WorkerFailure::StaticCancelled {
+                                direct_child_reaped: true,
+                                owned_job_empty_before_close: true,
+                            };
+                        }
+                        Ok(_) => thread::sleep(Duration::from_millis(10)),
+                        Err(_) => break,
+                    }
+                }
+                // No terminal claim: an active member may still exist or
+                // accounting may be unavailable. Drop the job and reap the
+                // owned helper using the previous fail-closed path.
+            }
+        }
+        WorkerFailure::StaticCancelled {
+            direct_child_reaped: self.stop_and_reap(),
+            owned_job_empty_before_close: false,
+        }
+    }
+
     fn stop_and_reap(&mut self) -> bool {
         self.cleanup_attempted = true;
         // Closing our anonymous job requests termination of its members. After
@@ -325,9 +375,7 @@ pub(super) fn spawn_contained_static_worker(
         });
     }
     if cancelled().map_err(|error| WorkerFailure::Wait(error.kind()))? {
-        return Err(WorkerFailure::StaticCancelled {
-            direct_child_reaped: child.stop_and_reap(),
-        });
+        return Err(child.cancel_and_observe());
     }
     let mut gate = child
         .child
@@ -366,9 +414,7 @@ fn collect_static_child(
     let mut status = None;
     loop {
         if cancelled().map_err(|error| WorkerFailure::Wait(error.kind()))? {
-            return Err(WorkerFailure::StaticCancelled {
-                direct_child_reaped: child.stop_and_reap(),
-            });
+            return Err(child.cancel_and_observe());
         }
         if !before_static_deadline(Instant::now(), deadline) {
             let direct_child_reaped = status.is_some() || child.stop_and_reap();
@@ -403,9 +449,7 @@ fn collect_static_child(
         .map_err(|_| WorkerFailure::Wait(io::ErrorKind::Other))?
         .map_err(|error| WorkerFailure::Wait(error.kind()))?;
     if cancelled().map_err(|error| WorkerFailure::Wait(error.kind()))? {
-        return Err(WorkerFailure::StaticCancelled {
-            direct_child_reaped: child.stop_and_reap(),
-        });
+        return Err(child.cancel_and_observe());
     }
     // Even joining already-finished readers can be delayed by scheduling.
     if !before_static_deadline(Instant::now(), deadline) {
@@ -729,7 +773,8 @@ mod tests {
         assert!(matches!(
             result,
             Err(WorkerFailure::StaticCancelled {
-                direct_child_reaped: true
+                direct_child_reaped: true,
+                owned_job_empty_before_close: false
             })
         ));
         let refusal = finish_worker(
@@ -768,6 +813,72 @@ mod tests {
         .unwrap();
         assert_eq!(recovered.new_job_id, "recovered");
         assert_eq!(store.events().unwrap(), events);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn contained_pre_gate_cancel_observes_empty_owned_job_without_resuming() {
+        let folder = tempfile::tempdir().unwrap();
+        let workspace = folder.path().join("workspace");
+        init_workspace(&workspace).unwrap();
+        let input = folder.path().join("fixture.py");
+        std::fs::write(&input, b"print('not executed')\n").unwrap();
+        let store = JobStore::import(&workspace, "demo", &input).unwrap();
+        let writer = store.writer().unwrap();
+        writer.start_worker_action(JobAction::Analyze).unwrap();
+        let events = store.events().unwrap();
+        let ticket = writer.prepare_static_cancel().unwrap();
+        let plan = store.static_cancel_plan().unwrap();
+        let ready = folder.path().join("leaf-ready");
+        let finished = folder.path().join("leaf-finished");
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args([
+            "--exact",
+            "worker_result::tests::owned_capture_fixture_child",
+            "--nocapture",
+        ])
+        .env("SOULFORGE_CAPTURE_TEST_CHILD", "contained-cancel-gate")
+        .env("SOULFORGE_CAPTURE_TEST_MARKER", &ready)
+        .env("SOULFORGE_CAPTURE_TEST_FINISHED", &finished);
+        let result = spawn_contained_static_worker(&mut cmd, || {
+            store.request_static_cancel(true, &plan.approval_sha256)?;
+            ticket.acknowledge_request()
+        });
+        let Err(WorkerFailure::StaticCancelled {
+            direct_child_reaped,
+            owned_job_empty_before_close,
+        }) = &result
+        else {
+            panic!("expected pre-gate cancellation, got {result:?}");
+        };
+        assert!(*direct_child_reaped && *owned_job_empty_before_close);
+        ticket
+            .record_stop_observation(*direct_child_reaped, *owned_job_empty_before_close)
+            .unwrap();
+        assert!(!ready.exists());
+        assert!(!finished.exists());
+        assert!(
+            finish_worker(
+                JobAction::Analyze,
+                result,
+                |_| panic!("cancelled run must not promote"),
+                |_| panic!("stop observation must not grant terminal authority"),
+            )
+            .is_err()
+        );
+        let observed = store.static_cancel_plan().unwrap();
+        assert!(observed.direct_child_reaped_observed);
+        assert!(observed.owned_job_empty_observed_before_close);
+        assert!(!observed.termination_proven);
+        assert_eq!(store.events().unwrap(), events);
+        drop(writer);
+        assert!(
+            store
+                .writer()
+                .unwrap()
+                .start_worker_action(JobAction::Analyze)
+                .is_err()
+        );
     }
 
     #[test]
