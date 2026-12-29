@@ -1,4 +1,5 @@
 //! Bounded native multi-file fixture candidate, separate from v1 job state.
+mod strings;
 use super::{
     bundle::{BundleReceipt, bundle_graph, bundle_status},
     directory, read_file, write_new,
@@ -8,6 +9,10 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
     path::{Path, PathBuf},
+};
+pub use strings::{
+    StringBundlePlan, StringBundleStatus, assemble_bundle_strings, bundle_string_plan,
+    bundle_string_status,
 };
 
 const MANIFEST: &[u8] = include_bytes!("../../../../schemas/bundle-greeting-manifest.json");
