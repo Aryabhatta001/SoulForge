@@ -345,3 +345,7 @@ For supported unverified zero-dependency translator drafts, review `differential
 ### Contained static cancellation (development)
 
 For an opt-in Windows contained Analyze/Draft run, review `static-cancel-plan JOB` and use `cancel-static JOB --approve --request-sha256 SHA`. This requests cancellation only from the owning supervisor; its observed acknowledgement is not proof of termination. See [static cancellation](docs/static-cancel.md) for fresh recovery and limitations.
+
+### v0.1.1-v0.2 development candidate
+
+See [retained Job Object accounting](docs/static-cancel.md), [paired resource comparison](docs/resource-pair-comparison.md), [local lesson review](docs/experience-store.md), and [bounded multi-file string assembly](docs/bundle-string-assembly.md). These isolated core features do not change the legacy verification/export authority, worker protocol or Studio contracts. See the [core review checkpoint](docs/akshay-v02-core-checkpoint-2026-12-27.md) for the exact evidence and remaining gates. This is a review candidate, not a release.
